@@ -3,6 +3,8 @@ from typing import Protocol
 import pandas as pd
 
 from domain.forecast import ForecastRun
+from domain.hazard import HazardFinding
+from domain.warning import WarningEvent, WarningVersion
 
 
 class Repository(Protocol):
@@ -45,3 +47,25 @@ class Repository(Protocol):
     def get_latest_forecast_run(
         self, location_id: str, forecast_days: int
     ) -> ForecastRun | None: ...
+
+    def save_hazard_finding(self, finding: HazardFinding) -> bool: ...
+
+    def get_hazard_finding(self, fingerprint: str) -> HazardFinding | None: ...
+
+    def create_warning(
+        self, event: WarningEvent, version: WarningVersion
+    ) -> bool: ...
+
+    def get_warning_event(self, event_id: str) -> WarningEvent | None: ...
+
+    def get_warning_by_fingerprint(
+        self, fingerprint: str
+    ) -> WarningEvent | None: ...
+
+    def get_warning_version(
+        self, event_id: str, version: int
+    ) -> WarningVersion | None: ...
+
+    def save_warning_transition(
+        self, event: WarningEvent, version: WarningVersion
+    ) -> None: ...

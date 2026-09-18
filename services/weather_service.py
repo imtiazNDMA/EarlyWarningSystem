@@ -3,7 +3,6 @@ Weather data service for fetching and caching weather information
 """
 
 import logging
-from pathlib import Path
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -25,7 +24,10 @@ class WeatherService:
     """Service for handling weather data operations"""
 
     def __init__(
-        self, config: dict | None = None, repository: Repository | None = None
+        self,
+        config: dict | None = None,
+        repository: Repository | None = None,
+        on_forecast_saved=None,
     ):
         service_config = config or Config
         self.base_url = service_config["BASE_URL"] if config else Config.BASE_URL
@@ -73,7 +75,9 @@ class WeatherService:
                 else Config.FORECAST_STALE_SECONDS,
                 self.session,
             )
-            self.ingestion = ForecastIngestionCoordinator(provider, repository)
+            self.ingestion = ForecastIngestionCoordinator(
+                provider, repository, on_saved=on_forecast_saved
+            )
         else:
             self.ingestion = None
 
@@ -137,12 +141,16 @@ class WeatherService:
         province: str,
         districts: dict[str, tuple[float, float]],
         forecast_days: int,
-        cache_time: int,
+        _cache_time: int,
     ) -> dict[str, dict]:
         """Compatibility path for direct construction without a repository."""
         results = {}
         provider = OpenMeteoProvider(
-            self.base_url, self.api_timeout, self.cache_time, self.cache_time, self.session
+            self.base_url,
+            self.api_timeout,
+            self.cache_time,
+            self.cache_time,
+            self.session,
         )
         for district_name, (lat, lon) in districts.items():
             location = Location(

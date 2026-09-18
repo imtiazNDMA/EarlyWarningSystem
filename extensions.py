@@ -4,6 +4,7 @@ from flask import Flask, current_app
 
 from repositories.mongo import MongoRepository
 from services.alert_service import AlertService
+from services.hazard_workflow_service import HazardWorkflowService
 from services.map_service import MapService
 from services.weather_service import WeatherService
 from utils.health_check import get_health_status
@@ -32,8 +33,14 @@ def init_services(
     configured_services = dict(services or {})
     service_config = config or app.config
     repository = app.extensions["repository"]
+    if "hazard_workflow" not in configured_services:
+        configured_services["hazard_workflow"] = HazardWorkflowService(repository)
     if "weather" not in configured_services:
-        configured_services["weather"] = WeatherService(service_config, repository)
+        configured_services["weather"] = WeatherService(
+            service_config,
+            repository,
+            on_forecast_saved=configured_services["hazard_workflow"].process_forecast,
+        )
     if "alert" not in configured_services:
         configured_services["alert"] = AlertService(service_config, repository)
     if "map" not in configured_services:

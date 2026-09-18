@@ -5,6 +5,8 @@ from pymongo import ASCENDING, MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from domain.forecast import ForecastRun
+from domain.hazard import HazardFinding
+from domain.warning import WarningEvent, WarningVersion
 from repositories.keys import parse_cache_key
 
 
@@ -30,6 +32,9 @@ class MongoRepository:
         self.alerts = database["alerts"]
         self.forecast_runs = database["forecast_runs"]
         self.refresh_leases = database["forecast_refresh_leases"]
+        self.hazard_findings = database["hazard_findings"]
+        self.warning_events = database["warning_events"]
+        self.warning_versions = database["warning_versions"]
 
     def initialize(self) -> None:
         self.ping()
@@ -57,6 +62,7 @@ class MongoRepository:
             [("expires_at", ASCENDING)], expireAfterSeconds=0, name="ttl_alerts"
         )
         self.initialize_forecast_runs()
+        self.initialize_warning_storage()
 
     def initialize_forecast_runs(self) -> None:
         self.forecast_runs.create_index(
@@ -83,6 +89,30 @@ class MongoRepository:
             [("expires_at", ASCENDING)],
             expireAfterSeconds=0,
             name="ttl_forecast_refresh_leases",
+        )
+
+    def initialize_warning_storage(self) -> None:
+        self.hazard_findings.create_index(
+            [("fingerprint", ASCENDING)],
+            unique=True,
+            name="uq_hazard_finding_fingerprint",
+        )
+        self.hazard_findings.create_index(
+            [("location.location_id", ASCENDING), ("onset", ASCENDING)],
+            name="hazard_location_onset",
+        )
+        self.warning_events.create_index(
+            [("event_id", ASCENDING)], unique=True, name="uq_warning_event_id"
+        )
+        self.warning_events.create_index(
+            [("dedupe_fingerprint", ASCENDING)],
+            unique=True,
+            name="uq_warning_event_fingerprint",
+        )
+        self.warning_versions.create_index(
+            [("event_id", ASCENDING), ("version", ASCENDING)],
+            unique=True,
+            name="uq_warning_event_version",
         )
 
     def save_forecast_run(self, run: ForecastRun) -> bool:
@@ -149,6 +179,83 @@ class MongoRepository:
 
     def release_refresh_lease(self, location_id: str, forecast_days: int) -> None:
         self.refresh_leases.delete_one({"_id": f"{location_id}:{forecast_days}"})
+
+    def save_hazard_finding(self, finding: HazardFinding) -> bool:
+        try:
+            self.hazard_findings.insert_one(finding.to_document())
+            return True
+        except DuplicateKeyError:
+            return False
+
+    def get_hazard_finding(self, fingerprint: str) -> HazardFinding | None:
+        document = self.hazard_findings.find_one({"fingerprint": fingerprint})
+        return HazardFinding.from_document(document) if document else None
+
+    def create_warning(
+        self, event: WarningEvent, version: WarningVersion
+    ) -> bool:
+        try:
+            self.warning_events.insert_one(event.to_document())
+            try:
+                self.warning_versions.insert_one(version.to_document())
+            except Exception:
+                self.warning_events.delete_one(
+                    {
+                        "event_id": event.event_id,
+                        "dedupe_fingerprint": event.dedupe_fingerprint,
+                        "active_version": event.active_version,
+                    }
+                )
+                raise
+            return True
+        except DuplicateKeyError:
+            return False
+
+    def get_warning_event(self, event_id: str) -> WarningEvent | None:
+        document = self.warning_events.find_one({"event_id": event_id})
+        return WarningEvent.from_document(document) if document else None
+
+    def get_warning_by_fingerprint(
+        self, fingerprint: str
+    ) -> WarningEvent | None:
+        document = self.warning_events.find_one(
+            {"dedupe_fingerprint": fingerprint}
+        )
+        return WarningEvent.from_document(document) if document else None
+
+    def get_warning_version(
+        self, event_id: str, version: int
+    ) -> WarningVersion | None:
+        document = self.warning_versions.find_one(
+            {"event_id": event_id, "version": version}
+        )
+        return WarningVersion.from_document(document) if document else None
+
+    def save_warning_transition(
+        self, event: WarningEvent, version: WarningVersion
+    ) -> None:
+        try:
+            self.warning_versions.insert_one(version.to_document())
+        except DuplicateKeyError as exc:
+            raise ValueError("warning version already exists") from exc
+        result = self.warning_events.update_one(
+            {
+                "event_id": event.event_id,
+                "active_version": version.supersedes_version,
+            },
+            {
+                "$set": {
+                    "active_version": event.active_version,
+                    "current_status": event.current_status.value,
+                    "updated_at": event.updated_at,
+                }
+            },
+        )
+        if result.modified_count != 1:
+            self.warning_versions.delete_one(
+                {"event_id": version.event_id, "version": version.version}
+            )
+            raise ValueError("warning event was concurrently modified")
 
     def ping(self) -> None:
         self.client.admin.command("ping")

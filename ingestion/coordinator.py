@@ -16,11 +16,13 @@ class ForecastIngestionCoordinator:
         repository: ForecastRunRepository,
         clock: Callable[[], datetime] = utc_now,
         ensemble_provider: ForecastProvider | None = None,
+        on_saved: Callable[[ForecastRun], None] | None = None,
     ) -> None:
         self.provider = provider
         self.repository = repository
         self.clock = clock
         self.ensemble_provider = ensemble_provider
+        self.on_saved = on_saved
         self._locks: dict[tuple[str, int], threading.Lock] = {}
         self._locks_guard = threading.Lock()
 
@@ -112,6 +114,8 @@ class ForecastIngestionCoordinator:
                         )
                     return ForecastResult(run, run_status, True)
                 self.repository.save_forecast_run(run)
+                if self.on_saved is not None:
+                    self.on_saved(run)
                 stored = self.repository.get_latest_forecast_run(
                     location.location_id, forecast_days
                 )

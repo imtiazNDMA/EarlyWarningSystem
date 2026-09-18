@@ -1,10 +1,13 @@
 from collections.abc import Callable
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
+from threading import Lock
 
 import pandas as pd
 
 from domain.forecast import ForecastRun
+from domain.hazard import HazardFinding
+from domain.warning import WarningEvent, WarningVersion
 from repositories.keys import parse_cache_key
 
 
@@ -23,6 +26,11 @@ class InMemoryRepository:
         self.forecast_runs: dict[str, ForecastRun] = {}
         self.forecast_snapshots: dict[tuple[str, int, str], str] = {}
         self.refresh_leases: set[tuple[str, int]] = set()
+        self.hazard_findings: dict[str, HazardFinding] = {}
+        self.warning_events: dict[str, WarningEvent] = {}
+        self.warning_versions: dict[tuple[str, int], WarningVersion] = {}
+        self.warning_fingerprints: dict[str, str] = {}
+        self._warning_lock = Lock()
 
     def initialize(self) -> None:
         return None
@@ -76,6 +84,53 @@ class InMemoryRepository:
 
     def release_refresh_lease(self, location_id: str, forecast_days: int) -> None:
         self.refresh_leases.discard((location_id, forecast_days))
+
+    def save_hazard_finding(self, finding: HazardFinding) -> bool:
+        if finding.fingerprint in self.hazard_findings:
+            return False
+        self.hazard_findings[finding.fingerprint] = finding
+        return True
+
+    def get_hazard_finding(self, fingerprint: str) -> HazardFinding | None:
+        return self.hazard_findings.get(fingerprint)
+
+    def create_warning(
+        self, event: WarningEvent, version: WarningVersion
+    ) -> bool:
+        with self._warning_lock:
+            if event.dedupe_fingerprint in self.warning_fingerprints:
+                return False
+            self.warning_events[event.event_id] = event
+            self.warning_versions[(event.event_id, version.version)] = version
+            self.warning_fingerprints[event.dedupe_fingerprint] = event.event_id
+            return True
+
+    def get_warning_event(self, event_id: str) -> WarningEvent | None:
+        return self.warning_events.get(event_id)
+
+    def get_warning_by_fingerprint(
+        self, fingerprint: str
+    ) -> WarningEvent | None:
+        event_id = self.warning_fingerprints.get(fingerprint)
+        return self.warning_events.get(event_id) if event_id else None
+
+    def get_warning_version(
+        self, event_id: str, version: int
+    ) -> WarningVersion | None:
+        return self.warning_versions.get((event_id, version))
+
+    def save_warning_transition(
+        self, event: WarningEvent, version: WarningVersion
+    ) -> None:
+        with self._warning_lock:
+            current = self.warning_events.get(event.event_id)
+            if current is None or current.active_version != version.supersedes_version:
+                raise ValueError("warning event was concurrently modified")
+            key = (event.event_id, version.version)
+            if key in self.warning_versions:
+                raise ValueError("warning version already exists")
+            self.warning_versions[key] = version
+            self.warning_events[event.event_id] = event
 
     def ping(self) -> None:
         return None

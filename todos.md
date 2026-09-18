@@ -217,16 +217,16 @@ Do not expose the system as an authoritative warning service until this phase is
 
 ### Deterministic Hazard Engine
 
-- [ ] **HAZ-001: Define the versioned hazard rule interface and evidence model.**
+- [x] **HAZ-001: Define the versioned hazard rule interface and evidence model.**
   - Output hazard type, severity, certainty, urgency, affected locations/geometry, effective/onset/expiry, lead time, evidence, confidence components, rule version, and data-quality status.
   - Store thresholds/configuration outside presentation code and subject changes to expert review.
   - Acceptance: Rules are pure, replayable, unit-aware, and independently testable without Flask/database/LLM dependencies.
 
-- [ ] **HAZ-002: Implement extreme heat and cold rules.**
+- [x] **HAZ-002: Implement extreme heat and cold rules.**
   - Include apparent temperature/heat stress, overnight minimums, duration, season, elevation, regional climatology, and vulnerable-population context.
   - Acceptance: Golden tests cover immediately below/at/above thresholds, multi-day duration, missing humidity, and regional configurations.
 
-- [ ] **HAZ-003: Implement heavy rain and flash-flood proxy rules.**
+- [x] **HAZ-003: Implement heavy rain and flash-flood proxy rules.**
   - Use hourly intensity, accumulations, duration, antecedent rainfall/soil state, terrain/watershed context, and forecast probability.
   - Never label a river flood without hydrologic evidence.
   - Acceptance: Rules distinguish intense short rain, multi-day accumulation, flash-flood potential, river-flood evidence, and insufficient data.
@@ -238,7 +238,7 @@ Do not expose the system as an authoritative warning service until this phase is
 - [ ] **HAZ-005: Add hazard-specific modules for air quality, dust/smog, marine/coastal, and river flood only when supporting sources exist.**
   - Acceptance: Unsupported hazards remain disabled and cannot be inferred from generic weather codes or LLM language.
 
-- [ ] **HAZ-006: Implement lead-time-aware uncertainty policy.**
+- [x] **HAZ-006: Implement lead-time-aware uncertainty policy.**
   - Configure behavior for days 1-3, 4-7, 8-10, and 11-15.
   - Use forecast age, completeness, model agreement, ensemble probability/spread, observations, and official-source corroboration.
   - Acceptance: Days 8-15 default to outlook/watch candidates and cannot be represented as high-confidence imminent warnings without explicit corroboration policy.
@@ -249,7 +249,7 @@ Do not expose the system as an authoritative warning service until this phase is
   - Cover historical Pakistan events, non-events, compound events, missing/stale inputs, all threshold boundaries, seasons, elevations, and lead-time buckets.
   - Acceptance: Domain experts approve fixture labels and expected evidence before production use.
 
-- [ ] **TEST-004: Add deterministic replay and property tests.**
+- [x] **TEST-004: Add deterministic replay and property tests.**
   - Verify order independence, unit conversion invariance, reproducibility, no NaN crashes, and monotonic behavior where appropriate.
   - Acceptance: Identical run + rule versions always produce identical findings and fingerprints.
 
@@ -288,7 +288,7 @@ Do not expose the system as an authoritative warning service until this phase is
   - Include `event_id`, version, status, hazard type, areas/geometry, severity, certainty, urgency, effective/onset/expiry, source run IDs, evidence, rule version, confidence, dedupe fingerprint, instruction codes, translations, approvals, supersession references, and audit timestamps.
   - Acceptance: Full warning history remains queryable and no published version can be edited in place.
 
-- [ ] **WARN-002: Implement lifecycle states and guarded transitions.**
+- [x] **WARN-002: Implement lifecycle states and guarded transitions.**
   - Minimum states: `candidate`, `under_review`, `approved`, `published`, `updated`, `cancelled`, `expired`, `rejected`, and `failed`.
   - Acceptance: Transition rules enforce actor roles, required evidence, reasons, and timestamps.
 

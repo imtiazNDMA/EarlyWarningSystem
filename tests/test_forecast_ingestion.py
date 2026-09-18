@@ -69,6 +69,21 @@ def test_fresh_run_avoids_provider_call():
     provider.fetch.assert_not_called()
 
 
+def test_saved_forecast_invokes_post_save_workflow():
+    repository = InMemoryRepository()
+    provider = MagicMock()
+    provider.fetch.return_value = build_run(checksum="new-run")
+    on_saved = MagicMock()
+    coordinator = ForecastIngestionCoordinator(
+        provider, repository, clock=lambda: NOW, on_saved=on_saved
+    )
+
+    result = coordinator.get_forecast(LAHORE, 3, force_refresh=True)
+
+    assert result.available is True
+    on_saved.assert_called_once_with(provider.fetch.return_value)
+
+
 def test_stale_run_is_served_when_refresh_fails():
     repository = InMemoryRepository()
     repository.save_forecast_run(
@@ -221,6 +236,11 @@ def test_open_meteo_accepts_complete_fifteen_day_horizon():
     assert session.get.call_args.kwargs["params"]["hourly"] == list(
         OpenMeteoProvider.HOURLY_FIELDS
     )
+    assert {
+        "precipitation",
+        "snowfall",
+        "wind_gusts_10m",
+    }.issubset(OpenMeteoProvider.HOURLY_FIELDS)
     assert "hourly" in run.payload
     assert len(run.payload["hourly"]["time"]) == 360
 
