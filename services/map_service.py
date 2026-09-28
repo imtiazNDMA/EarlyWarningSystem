@@ -8,13 +8,11 @@ import logging
 import folium
 import geopandas as gpd
 
-from config import Config
 from repositories.base import Repository
 from services import database
 from utils.validation import sanitize_filename
 
 logger = logging.getLogger(__name__)
-
 
 class MapService:
     """Service for generating interactive maps"""

@@ -1,0 +1,21 @@
+services:
+  postgis:
+    image: postgis/postgis:16-3.4
+    container_name: early-warnings-postgis
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-early_warnings}
+      POSTGRES_USER: ${POSTGRES_USER:-early_warnings}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-early_warnings_dev}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - early_warnings_postgis:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  early_warnings_postgis:

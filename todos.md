@@ -8,14 +8,44 @@ This plan is based on a code review of the current repository. It is intentional
 
 ## Current-State Verdict
 
-The codebase is a useful prototype, not yet an operational early warning system.
+The codebase is a useful deterministic decision-support prototype, not yet a true agentic AI platform or an operational early warning system.
 
-- Weather retrieval is manual, single-source, daily, district-centroid based, and limited to 7 days (`utils/validation.py`, `services/weather_service.py`).
-- The LLM currently interprets forecast text and creates public-facing hazard claims directly (`services/alert_service.py`).
-- Important fetched fields such as probability, wind, gusts, snow, and UV are omitted from the LLM prompt.
-- Parsed LLM output is weakly validated, old alerts are purged first, and partial or malformed output can erase valid alerts (`routes/api_routes.py`).
+### Agentic Readiness Assessment
+
+Use "agentic" precisely. A platform is agentic only when it can pursue a bounded operational goal over time, observe changing state, select allowed tools, persist and resume work, evaluate outcomes, and escalate to humans under policy. An LLM call, a chatbot, or a synchronous pipeline alone is not an agent.
+
+| Capability | Current evidence | Verdict |
+| --- | --- | --- |
+| Goal-directed autonomy | Forecast and analysis begin from unauthenticated HTTP requests in `routes/api_routes.py`; no scheduler discovers provider runs. | Missing |
+| Perception and grounded state | Typed forecast runs, quality metadata, ensemble corroboration, and deterministic hazard findings exist. | Partial/strong |
+| Planning and tool selection | Execution order is hard-coded through direct service calls; there is no planner or typed tool registry. | Missing |
+| Durable execution | Refresh leases are persisted, but workflow progress is not; `utils/background.py` is process-local and unused. | Missing |
+| Memory and replay | Forecast runs, findings, warning versions, and audit records are persisted. No `WorkflowRun`, decision journal, or safe simulation control plane exists. | Partial |
+| Reflection/evaluation | There are deterministic tests, but no runtime critic/validator gate, forecast verification loop, outcome feedback, or model/rule release gate. | Missing |
+| Bounded action | Warning lifecycle transitions and role policy exist in the domain, but no authenticated approval/publication interface invokes them. | Partial |
+| Tool-using AI | The model is called directly for bilingual prose and receives no least-privilege typed tools. | Missing |
+| Human oversight | Lifecycle roles are modeled, but there is no review console, approval workflow, or operator queue. | Partial/design only |
+| Delivery and observation | No publisher, notification adapters, delivery receipts, or post-publication monitoring loop exist. | Missing |
+
+**Overall readiness: approximately 35%.** The deterministic data and hazard plane is the right safety foundation. The agentic control plane, governed action plane, and operational feedback plane are still absent. Therefore, the product must be described as **AI-assisted deterministic early-warning decision support**, not a fully agentic warning platform, until the Phase 2 exit gate is met.
+
+### What Exists Today
+
+- `ForecastIngestionCoordinator` performs typed fetch/store/quality handling with refresh leases.
+- `HazardEngine` runs pure, replayable rules and keeps the LLM outside hazard decisions.
+- `HazardWorkflowService` persists deduplicated candidates and guards immutable lifecycle transitions.
+- PostgreSQL/PostGIS persistence, migrations, forecast provenance, warning versions, and append-only audit foundations exist.
+- `WarningLanguageService` can render deterministic bilingual text and optionally enrich it with an LLM.
+
+### Critical Gaps Confirmed in Code
+
+- Weather retrieval and hazard analysis are still initiated by web requests rather than autonomous source-run discovery (`routes/api_routes.py`).
+- The active request path performs ingestion, hazard evaluation, and LLM rendering synchronously; one slow model/provider can hold an HTTP worker (`routes/api_routes.py`, `services/warning_language_service.py`).
+- `AlertService` remains a legacy, weakly validated free-form LLM path and must be removed after compatibility consumers migrate (`services/alert_service.py`).
+- The newer language module still uses permissive JSON extraction, accepts arbitrary extra fields, has no grounding/parity validator, and the route currently requires the LLM instead of using its deterministic fallback (`services/warning_language_service.py`, `routes/api_routes.py`).
 - Alerts are mutable cache rows rather than immutable, versioned warning events (`services/database.py`).
-- Background work uses daemon threads and process-local dictionaries, with no durable job state or status endpoint (`utils/background.py`).
+- No workflow engine, persisted workflow run, scheduler, planner, typed tool registry, retry/dead-letter state, or resume/status interface exists.
+- The domain lifecycle is not exposed through authenticated review, approval, publication, cancellation, or expiry use cases.
 - Forecast and warning generation, cache deletion, and expensive LLM work are unauthenticated; CORS defaults to all origins.
 - Model output is rendered with unsafe HTML patterns in the template and map popup code, creating stored-XSS risk.
 - Weather/API failures can be swallowed or reported as success; partial district coverage is not represented reliably.
@@ -32,9 +62,11 @@ The codebase is a useful prototype, not yet an operational early warning system.
 - [ ] **SAFE-002: Restrict the LLM to grounded language work.** The LLM may summarize, translate, simplify, and create channel-length variants from a closed structured warning record.
   - Acceptance: The LLM cannot add, remove, or alter hazards, severity, geography, dates, numbers, or prescribed actions.
   - Acceptance: The system can publish approved deterministic templates when the LLM is unavailable.
+  - Progress: Legacy dashboard analysis no longer invokes the LLM. A deterministic bilingual renderer now consumes immutable `WarningVersion` facts. Strict schema-constrained LLM rendering and post-generation grounding validation remain pending.
 
-- [ ] **SAFE-003: Fail closed, never to an all-clear.** Missing, stale, partial, invalid, or contradictory data must produce an explicit unavailable/insufficient-data state.
+- [x] **SAFE-003: Fail closed, never to an all-clear.** Missing, stale, partial, invalid, or contradictory data must produce an explicit unavailable/insufficient-data state.
   - Acceptance: Provider, database, parser, or translation failure cannot generate "no severe weather" or replace a current warning.
+  - Evidence: Analysis routes return `unavailable` or `insufficient_data`, never purge current alerts, and describe an empty finding set as "not an all-clear". Failure-injection coverage is in `tests/test_safety_principles.py`.
 
 - [ ] **SAFE-004: Preserve warning history.** Warning candidates and published warnings are immutable and versioned; correction, update, cancellation, and expiry are explicit events.
   - Acceptance: No workflow deletes or overwrites the last approved warning before a valid replacement is committed.
@@ -45,9 +77,58 @@ The codebase is a useful prototype, not yet an operational early warning system.
 - [ ] **SAFE-006: Separate severity, certainty, and urgency.** Long-range uncertainty must not be hidden inside prose.
   - Acceptance: Every warning/outlook has independently computed severity, certainty, urgency, and confidence evidence.
 
+- [x] **SAFE-007: Produce a range summary and explicit threat conclusion.** Summarize the complete selected forecast range in paragraph form, then explain deterministic hazard findings and whether they may develop into weather-related disasters.
+  - Acceptance: Complete, valid coverage with zero findings explicitly says "No imminent weather-related threat was identified" and warns that forecasts can change.
+  - Acceptance: Missing or incomplete daily data returns `insufficient_data` and never emits a no-threat statement.
+  - Acceptance: Hazard language distinguishes forecast hazard potential from confirmed disaster impact, which requires exposure and vulnerability evidence.
+  - Evidence: `ForecastAssessmentService` produces district and aggregate assessments; route and unit tests cover threat, no-threat, and incomplete-data outcomes.
+
 ## Target Architecture
 
 Build a modular monolith first, with deep modules and explicit seams. Split into separately deployed systems only when operational scaling requires it.
+
+### Architectural Shape
+
+```text
+Provider clock/webhook
+        |
+        v
+Run discovery -> Durable workflow runtime -> WorkflowRun + decision journal
+                         |
+                         v
+     Typed tool registry / policy gateway
+       |        |          |          |
+       v        v          v          v
+    ingest -> quality -> hazards -> reconcile
+                                      |
+                                      v
+                         canonical WarningVersion
+                                      |
+                         language -> grounding validator
+                                      |
+                         review/approval policy gate
+                                      |
+                         atomic publisher -> delivery outbox
+                                                |
+                                                v
+                                      receipts, metrics, outcomes
+                                                |
+                                                v
+                                      observer/evaluation loop
+```
+
+The **orchestrator is deterministic**. It owns workflow state, retries, budgets, timeouts, and allowed transitions. An LLM may be used inside a bounded language worker or as a non-authoritative investigator that proposes which read-only diagnostic tool to call. It never owns the workflow state machine and never receives approval, publication, cancellation, delivery, secret-management, or arbitrary code/SQL/network tools.
+
+### Recommended Deployment Units
+
+1. `web`: public read interfaces and authenticated operator interfaces; never runs long workflows inline.
+2. `worker`: executes durable workflow activities and typed tools.
+3. `scheduler`: singleton/leader-elected source-run discovery and expiry checks.
+4. `postgres-postgis`: system of record, workflow state, outbox, audit, geospatial products.
+5. `model-runtime`: isolated LM Studio/OpenAI-compatible inference used only by the language module.
+6. `observability`: OpenTelemetry collector plus metrics/log/trace backend.
+
+Prefer **Temporal** for the target workflow runtime because workflows are long-lived, must survive restarts, wait for human approval, replay deterministically, and compensate around external systems. If operational constraints reject Temporal, use Celery with PostgreSQL-backed workflow state and an explicit state machine; do not mistake Celery task chaining for durable workflow semantics.
 
 1. **Scheduler and durable workflow** identifies source update times and starts idempotent forecast runs.
 2. **Provider adapters** retrieve forecast, ensemble, observations, official warnings, flood, air-quality, and marine data through typed interfaces.
@@ -60,6 +141,23 @@ Build a modular monolith first, with deep modules and explicit seams. Split into
 9. **Review and approval module** applies severity-based human-on-the-loop policy.
 10. **Publisher and delivery adapters** atomically publish and idempotently disseminate approved versions.
 11. **Observer and evaluator** tracks freshness, latency, delivery, forecast skill, false alarms, misses, overrides, and incidents.
+
+### Agent Boundaries and Trust Zones
+
+- **Data plane:** provider adapters, normalized forecasts, observations, official warnings, geospatial/exposure data. Inputs are untrusted and provenance-preserved.
+- **Decision plane:** deterministic quality, feature, hazard, confidence, reconciliation, and publication-policy modules. This is authoritative for warning facts and allowed transitions.
+- **AI language plane:** prompt/model registry, bilingual renderer, schema validator, grounding validator, and deterministic template fallback. Outputs are untrusted candidates.
+- **Action plane:** review, approval, atomic publication, outbox, delivery adapters, and receipts. Only authenticated policy-authorized actors cross this seam.
+- **Control plane:** scheduler, workflow runtime, tool registry, budgets, leases, retries, dead letters, replay, and kill switches.
+- **Observation plane:** audit events, traces, metrics, forecast/warning skill, translation quality, operator feedback, and incident signals.
+
+### Agentic Non-Goals
+
+- Do not build a general-purpose autonomous chatbot or open-ended multi-agent conversation.
+- Do not let an LLM infer hazard existence/severity, alter canonical facts, execute arbitrary code/SQL/HTTP, or choose recipients.
+- Do not let an LLM approve, publish, cancel, expire, or deliver warnings.
+- Do not use vector/conversational memory as operational truth; authoritative memory is typed, versioned PostgreSQL state.
+- Do not add multiple named agents until one durable orchestrator and one bounded language worker pass the production gates.
 
 ## Core Domain Contracts
 
@@ -108,10 +206,11 @@ Do not expose the system as an authoritative warning service until this phase is
 
 ### LLM and Browser Safety
 
-- [ ] **AI-001: Add a strict warning-language output schema.**
+- [x] **AI-001: Add a strict warning-language output schema.**
   - Replace best-effort brace extraction in `AlertService.parse_district_alerts` with schema-constrained output and strict validation.
   - Require expected stable location IDs, non-empty English/Urdu, exact allowed fields, and no additional keys.
   - Acceptance: Malformed, truncated, duplicate, missing, extra-location, empty-language, oversized, and wrong-type outputs are rejected.
+  - Evidence: The active `WarningLanguageService` requires the exact `warning-language-v2` key set, rejects prose wrappers and extra/missing fields, and tests canonical tampering and malformed output. Legacy `AlertService` retirement remains tracked separately.
 
 - [ ] **AI-002: Stop destructive alert replacement.**
   - Persist LLM output as an untrusted candidate.
@@ -255,6 +354,21 @@ Do not expose the system as an authoritative warning service until this phase is
 
 ## Phase 2: Durable Agentic Workflow and Warning Lifecycle
 
+### Phase 2 Exit Gate: When the Platform May Be Called Agentic
+
+Do not market or operate the system as agentic until one end-to-end tracer workflow can:
+
+- autonomously detect a new provider run without an HTTP request;
+- create and persist a `WorkflowRun` before executing work;
+- move through typed, guarded states with a complete decision journal;
+- invoke only allowlisted tools through the policy gateway with per-run deadlines and budgets;
+- survive worker, web, scheduler, model, and database restarts without duplicate warnings;
+- pause durably for human review and resume from the recorded decision;
+- publish only after policy approval and atomically enqueue delivery through an outbox;
+- observe delivery results and open an operator incident on terminal failure;
+- replay the same source run in simulation without mutating production or sending messages;
+- reconstruct every input, decision, model artifact, actor action, and output from persisted records.
+
 ### Durable Orchestration
 
 - [ ] **AGENT-001: Replace daemon threads with a durable workflow engine and scheduler.**
@@ -282,6 +396,27 @@ Do not expose the system as an authoritative warning service until this phase is
   - Permit district-level retries without creating a province-wide all-clear from partial completion.
   - Acceptance: Failure simulations cover provider outage, model outage, DB lock, worker death, network partition, and poison messages.
 
+- [ ] **AGENT-006: Add `WorkflowRun`, `WorkflowStep`, and decision-journal contracts.**
+  - Persist workflow ID/type/version, trigger, source run IDs, correlation ID, current state, status, attempts, deadlines, budgets, input/output references, next wake-up, error classification, actor, and timestamps.
+  - Store step inputs/outputs by immutable reference and hash; redact secrets and sensitive recipient data.
+  - Acceptance: A process can resume solely from persisted state, and operators can explain why every transition occurred without reading free-text logs.
+
+- [ ] **AGENT-007: Implement a least-privilege typed tool registry and policy gateway.**
+  - Define typed tools for source discovery, forecast fetch, quality check, hazard evaluation, warning reconciliation, language rendering, validation, review request, publication, delivery, and observation.
+  - Declare schema, side-effect class, required role, timeout, retry policy, idempotency key, cost/rate budget, and audit event for every tool.
+  - Separate read-only diagnostic tools from state-changing tools; publication/delivery tools are never exposed to an LLM.
+  - Acceptance: Unknown tools, invalid schemas, exceeded budgets, unauthorized callers, and invalid workflow states fail closed before adapter code executes.
+
+- [ ] **AGENT-008: Add policy-controlled pause, resume, cancel, and kill switches.**
+  - Support global, hazard, geography, provider, model, workflow, and delivery-channel suspension.
+  - Persist human-review waits rather than polling in a worker; make cancellation and timeout terminal behavior explicit.
+  - Acceptance: Operators can stop future actions without corrupting current warning state, and emergency shutdown cannot accidentally emit an all-clear or cancellation.
+
+- [ ] **AGENT-009: Add an observer loop and bounded remediation policy.**
+  - Observe stale sources, failed tools, validation rejection, approval age, publication latency, delivery receipts, and anomaly signals.
+  - Permit deterministic remediations only: retry, switch approved adapter, use deterministic language fallback, pause, or escalate to an operator.
+  - Acceptance: The observer cannot weaken safety gates, change hazard facts, or publish; every remediation is policy-versioned and audited.
+
 ### Warning Event Model and Lifecycle
 
 - [ ] **WARN-001: Replace the `alerts` cache table with immutable warning events and versions.**
@@ -291,6 +426,7 @@ Do not expose the system as an authoritative warning service until this phase is
 - [x] **WARN-002: Implement lifecycle states and guarded transitions.**
   - Minimum states: `candidate`, `under_review`, `approved`, `published`, `updated`, `cancelled`, `expired`, `rejected`, and `failed`.
   - Acceptance: Transition rules enforce actor roles, required evidence, reasons, and timestamps.
+  - Evidence: Operator APIs list/filter warnings, expose active canonical version/finding/evidence/audit history, and enforce roles, reasons, and separate actors using temporary explicit actor headers. Authentication and a visual review console remain pending.
 
 - [ ] **WARN-003: Implement deterministic deduplication and material-change logic.**
   - Fingerprint hazard, area, validity window, evidence/run, and rule version.
@@ -312,6 +448,11 @@ Do not expose the system as an authoritative warning service until this phase is
   - Replay stored source runs through alternate rules/prompts/models without changing production warning state or sending deliveries.
   - Acceptance: Simulation records are visibly marked and technically prevented from entering public delivery channels.
 
+- [ ] **MEM-003: Add outcome and operator-feedback records without autonomous learning.**
+  - Capture observations, realized impacts, false alarms/misses, overrides, review comments, delivery outcomes, and incident findings against immutable warning/source IDs.
+  - Feed these records to governed offline evaluation only; no runtime self-modification or automatic prompt/rule updates.
+  - Acceptance: Feedback is provenance-linked, access-controlled, and cannot silently alter production behavior.
+
 ## Phase 3: Grounded Bilingual Generation, Human Review, and Publication
 
 ### Language Generation
@@ -325,16 +466,19 @@ Do not expose the system as an authoritative warning service until this phase is
   - Version model ID/digest, inference parameters, prompt, schema, glossary, templates, and safety policy.
   - Store latency, token counts where available, output hash, validation results, and fallback reason.
   - Acceptance: Every translation can be reproduced or traced to exact generation artifacts.
+  - Progress: Accepted language exposes model, prompt hash, and prompt/schema/glossary/validator versions. Persistent artifact storage, runtime versioning, and rollback remain pending.
 
 - [ ] **AI-005: Build post-generation grounding validators.**
   - Check all numbers, units, dates, areas, hazard names, severity terms, actions, negation, and status against canonical facts.
   - Reject unsupported claims rather than automatically repairing substantive content.
   - Acceptance: Adversarial tests catch invented values, omitted negation, changed severity, wrong district, and unsafe advice.
+  - Progress: v1 exact-matches canonical location, hazard, severity, certainty, urgency, onset, and expiry; rejects ungrounded numeric tokens; and requires canonical English/Urdu hazard and severity terms. Full negation/action/parity policy remains pending.
 
 - [ ] **AI-006: Treat English and Urdu as versioned translations of one canonical product.**
   - Move the glossary out of the prompt into a governed terminology resource.
   - Add approved template fallback and human review policy for severe Urdu products.
   - Acceptance: Automated parity checks cover numbers, units, dates, location, hazard, severity, actions, and negation; missing translation never becomes blank public content.
+  - Progress: Both languages are mandatory in one versioned exact-schema artifact and must contain canonical hazard/severity terminology. Sentence-level semantic parity and review/publication blocking remain pending.
 
 ### Review and Approval
 
@@ -356,6 +500,7 @@ Do not expose the system as an authoritative warning service until this phase is
 - [ ] **PUB-001: Implement atomic publication.**
   - Publish only a fully validated, approved warning version; update the active pointer transactionally.
   - Acceptance: Readers see either the previous complete version or the new complete version, never a partial transition.
+  - Progress: `publish_to_sandbox` atomically creates the published version, audit event, sandbox publication, and idempotent outbox message in PostgreSQL. In-memory contract and live PostgreSQL tests pass; production channels and final publication policy remain pending.
 
 ## Phase 4: Notification Delivery and Public Product
 
@@ -407,6 +552,52 @@ Do not expose the system as an authoritative warning service until this phase is
 ## Phase 5: Production Operations, Observability, and Governance
 
 ### Database, Deployment, and Reliability
+
+#### PostgreSQL/PostGIS Single-Database Migration
+
+- [x] **PG-001: Provision the local PostgreSQL/PostGIS development service.**
+  - Add Docker Compose with a persistent named volume, health check, development-only credentials, PostGIS, and PostGIS Raster.
+  - Acceptance: The container becomes healthy and reports both `postgis` and `postgis_raster`; setup and non-destructive stop procedures are documented.
+
+- [x] **PG-002: Establish governed schema migrations.**
+  - Configure a transactional versioned SQL migration runner and convert the bootstrap SQL into an audited baseline revision.
+  - Add constraints for lifecycle statuses, positive forecast horizons, UTC timestamps, uniqueness, referential integrity, and immutable published versions.
+  - Acceptance: A clean database upgrades to head; migration history is recorded; rollback is tested against disposable data.
+  - Evidence: `database/migrations/001_initial.sql` and `scripts/migrate_postgres.ps1`; disposable-database verification covers upgrade, invalid-horizon rejection, downgrade, and zero residual application tables.
+
+- [x] **PG-003: Implement a PostgreSQL repository with full contract parity.**
+  - Implement cache, immutable forecast runs, refresh leases, hazard findings, warning events, warning versions, and alert compatibility methods using Psycopg transactions.
+  - Use row locking and optimistic checks for warning transitions and leases.
+  - Acceptance: The shared repository contract suite passes against in-memory, MongoDB, and PostgreSQL adapters before cutover.
+  - Evidence: `repositories/postgres.py` implements the complete repository protocol; `tests/test_postgres_repository.py` verifies live PostGIS cache/alert parity, forecast deduplication, lease exclusion, finding/version round trips, source-run filtering, and optimistic transition concurrency. `REPOSITORY_BACKEND` keeps cutover explicit and reversible.
+
+- [x] **PG-004: Normalize operational warning and audit data.**
+  - Replace JSON-only warning storage with queryable relational columns for hazard, severity, certainty, urgency, location, validity, actors, approvals, and source runs while retaining canonical JSON snapshots for replay.
+  - Add append-only audit events and prevent normal application roles from updating or deleting published history.
+  - Acceptance: Every warning can be reconstructed and queried without parsing prose or relying on logs.
+  - Evidence: Migration `002_normalized_warning_audit.sql` adds indexed operational fields, source-run and approval relations, complete audit snapshots, and append-only database triggers. Live PostGIS tests verify reconstruction and reject direct history updates/deletes.
+
+- [ ] **PG-005: Add PostGIS geography and PMD raster storage.**
+  - Load authoritative administrative geometries with stable codes and administrative versions.
+  - Store PMD raster products with model, variable, run/valid times, units, checksum, footprint, provenance, and retention metadata.
+  - Partition high-volume raster products by run time and define bounded retention before operational ingestion.
+  - Acceptance: Spatial/raster indexes are used by representative district, time, and tile queries; unmatched geography fails closed.
+
+- [x] **PG-006: Build and verify MongoDB-to-PostgreSQL migration tooling.**
+  - Export immutable source documents, validate checksums/counts, transform IDs and timestamps, import transactionally, and produce a reconciliation report.
+  - Make migration restartable and idempotent; never delete MongoDB data during migration.
+  - Acceptance: Forecast, finding, warning, version, cache, and alert counts/checksums reconcile on a production-like snapshot.
+  - Evidence: `scripts/migrate_mongo_to_postgres.py` is restartable and non-destructive, preserves cache/alert validity windows, and emits deterministic count/ID/checksum digests with missing/unexpected records. `reports/mongo-postgres-reconciliation.json` proves all local MongoDB source records exist in PostgreSQL after cutover.
+
+- [x] **PG-007: Perform controlled application cutover.**
+  - Add repository selection through configuration, exercise PostgreSQL in shadow/dual-read mode, compare results, then make PostgreSQL authoritative in one reversible deployment.
+  - Update readiness, backup, restore, monitoring, retention, and capacity checks before cutover.
+  - Acceptance: Failure-injection and concurrency tests pass; rollback to the prior read path is documented and rehearsed without data loss.
+  - Evidence: `set_repository_backend.ps1` performs guarded, automatically reversible cutover with repository-specific health validation. PostgreSQL backup/restore was verified in an isolated database; rollback to MongoDB and forward cutover to PostgreSQL both served dashboard HTTP 200 without deleting data. Live Open-Meteo ingestion and post-cutover reconciliation remain healthy.
+
+- [ ] **PG-008: Retire MongoDB after the rollback window.**
+  - Remove MongoDB dependencies, configuration, scripts, adapters, and infrastructure only after reconciliation, backup, and an approved rollback window.
+  - Acceptance: A clean deployment starts with PostgreSQL/PostGIS only; no runtime code or documentation requires MongoDB.
 
 - [ ] **PLAT-001: Add schema migrations and production persistence.**
   - Introduce a migration tool, constraints, transactions, indexes, UTC handling, backups, restore procedures, retention, and integrity checks.
@@ -501,6 +692,67 @@ Do not expose the system as an authoritative warning service until this phase is
 
 ## Recommended Delivery Milestones
 
+## Prioritized Execution Backlog
+
+This is the dependency-ordered implementation sequence. The larger phase catalog below remains the source of acceptance detail, but work should be pulled in this order rather than by phase number alone.
+
+### P0: Safety Blockers Before Further Autonomy
+
+- [ ] `SEC-001` to `SEC-004`: authenticate and authorize every mutation; restrict CORS and browser policy.
+- [ ] `AI-001`, `AI-002`, `AI-005`, `SEC-005`: strict language schema, candidate-only persistence, grounding/parity validation, and inert browser rendering.
+- [ ] Change the analysis route to default to deterministic language fallback; LLM outage must not fail an otherwise valid candidate.
+- [ ] Retire the legacy `AlertService.generate_alert` and mutable `alerts` write path after compatibility reads migrate.
+- [ ] `API-001`, `API-002`, `DB-001`, `TEST-001`, `TEST-002`: truthful contracts and a green deterministic baseline.
+
+**P0 gate:** no unauthenticated state change, no LLM-authored warning fact, no destructive replacement, no known stored-XSS path, and all tests run without external services.
+
+### P1: One Safe Vertical Tracer Bullet
+
+- [ ] Finish `WARN-001`, `WARN-003`, and `WARN-004` for extreme heat in one district/location ID.
+- [ ] Add authenticated operator interfaces for candidate listing, evidence inspection, review, approval, rejection, and publication.
+- [ ] Implement `PUB-001` plus a database outbox, but connect it only to a sandbox operations-dashboard channel.
+- [ ] Add correlation IDs from source run through finding, warning version, approval, publication, and outbox record.
+
+**P1 gate:** a reviewer can move one deterministic heat candidate from source evidence to a sandbox published product with immutable history and no direct database intervention.
+
+### P2: Durable Agentic Control Plane
+
+- [ ] Record an ADR selecting Temporal or the constrained Celery alternative (`AGENT-001`).
+- [ ] Implement `AGENT-006` first, then `AGENT-007`, before writing workflow code.
+- [ ] Port the P1 tracer bullet into the explicit workflow state machine (`AGENT-003`, `AGENT-004`).
+- [ ] Add autonomous source-run discovery and durable human-review waits (`AGENT-002`, `AGENT-008`).
+- [ ] Add retry/dead-letter behavior and observer escalation (`AGENT-005`, `AGENT-009`).
+- [ ] Prove restart, duplicate-trigger, timeout, partial-data, poison-message, and model-outage behavior in integration tests.
+
+**P2 gate:** all criteria in "Phase 2 Exit Gate" pass. Only now describe the platform as agentic.
+
+### P3: Grounded AI Language Worker
+
+- [ ] Replace prompt-only JSON requests with provider-supported structured output bound to the versioned language schema.
+- [ ] Persist prompt/model/glossary/schema/policy versions and hashes (`AI-004`).
+- [ ] Run grounding, terminology, numeric, temporal, location, instruction, and English/Urdu parity validators (`AI-003`, `AI-005`, `AI-006`).
+- [ ] Shadow-test LLM text against deterministic templates; rejected output automatically uses the template and raises a metric, not a workflow failure.
+
+**P3 gate:** adversarial language evaluation passes approved thresholds and no model output can alter canonical facts or workflow authority.
+
+### P4: Broaden Hazards and Controlled Delivery
+
+- [ ] Complete gazetteer, normalization, quality/freshness, and remaining supported hazard rules before adding corresponding warning products.
+- [ ] Add two sandboxed operational delivery adapters and signed webhook/feed with outbox/inbox idempotency (`DEL-001` to `DEL-004`).
+- [ ] Run nationwide shadow mode, forecast/warning skill evaluation, accessibility checks, load tests, recovery drills, and domain-owner review.
+- [ ] Introduce production recipient groups only after safety, operational, meteorological, security, and governance sign-off.
+
+### Required ADRs
+
+- [ ] `ADR-001`: durable workflow runtime and human-task semantics.
+- [ ] `ADR-002`: PostgreSQL as authoritative event/workflow/outbox store and MongoDB retirement plan.
+- [ ] `ADR-003`: tool registry, side-effect classes, and LLM tool-deny policy.
+- [ ] `ADR-004`: canonical warning schema and CAP interoperability.
+- [ ] `ADR-005`: model provider, structured output, deterministic fallback, and data-retention policy.
+- [ ] `ADR-006`: publication approval matrix, four-eyes rules, and emergency break-glass policy.
+- [ ] `ADR-007`: delivery outbox, idempotency, retry, and receipt model.
+- [ ] `ADR-008`: observability, audit retention, SLOs, RTO, and RPO.
+
 ### Milestone 1: Safe Internal Prototype
 
 - Complete Phase 0.
@@ -550,11 +802,12 @@ Execute this sequence first to reduce current risk while creating the correct ar
 
 1. [x] Add app factory, injectable configuration, and temporary-test database (`ARCH-003`). Provider/repository interfaces remain under `ARCH-002`.
 2. [ ] Protect mutation routes and add audit identity/rate limits (`SEC-001` through `SEC-004`).
-3. [ ] Add strict language schema, non-destructive candidate persistence, and XSS-safe rendering (`AI-001`, `AI-002`, `SEC-005`).
+3. [ ] Add strict language schema, grounding validation, non-destructive candidate persistence, deterministic fallback, and XSS-safe rendering (`AI-001`, `AI-002`, `AI-005`, `SEC-005`).
 4. [ ] Fix cache keys, persistence errors, API errors, and partial-result reporting (`DATA-001`, `DB-001`, `API-001`, `API-002`).
-5. [ ] Add immutable forecast-run storage and a typed Open-Meteo adapter (`WX-002`, `WX-003`, `WX-006`).
-6. [ ] Expand validated ingestion to 15 days and expose freshness/completeness (`WX-001`, `WX-007`).
-7. [ ] Implement one end-to-end deterministic hazard tracer bullet, recommended: extreme heat, from source run through candidate review without public delivery (`HAZ-001`, `HAZ-002`, `WARN-001`, `WARN-002`).
-8. [ ] Replace process-local background threads with a durable workflow for that tracer bullet (`AGENT-001` through `AGENT-004`).
-9. [ ] Add grounded English/Urdu rendering and validators for the structured heat candidate (`AI-003` through `AI-006`).
-10. [ ] Run the tracer bullet in shadow mode, evaluate it, then repeat for rain/flood proxy, wind/thunderstorm, snow/cold, and visibility hazards.
+5. [x] Add immutable forecast-run storage and a typed Open-Meteo adapter (`WX-002`, `WX-003`).
+6. [ ] Centralize normalization and expose freshness/completeness (`WX-006`, `WX-007`); 15-day ingestion is already complete (`WX-001`).
+7. [ ] Complete the extreme-heat tracer from existing deterministic finding through authenticated review and sandbox publication (`WARN-001` through `WARN-004`, `PUB-001`).
+8. [ ] Add persisted workflow contracts and the tool policy gateway (`AGENT-006`, `AGENT-007`).
+9. [ ] Move the heat tracer to a durable scheduled workflow with pause/resume, retries, dead letters, and observer escalation (`AGENT-001` through `AGENT-005`, `AGENT-008`, `AGENT-009`).
+10. [ ] Add governed English/Urdu generation and validators (`AI-003` through `AI-006`), always retaining deterministic fallback.
+11. [ ] Run the tracer in shadow/simulation mode, evaluate it, then repeat for rain/flood proxy, wind/thunderstorm, snow/cold, and visibility hazards.

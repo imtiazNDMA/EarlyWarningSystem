@@ -107,6 +107,19 @@ def test_valid_lifecycle_creates_immutable_versions(workflow):
     current = repository.get_warning_event(event.event_id)
     assert current.active_version == 4
     assert current.current_status == WarningStatus.PUBLISHED
+    audit = repository.list_warning_audit_events(event.event_id)
+    assert [item["to_status"] for item in audit] == [
+        WarningStatus.CANDIDATE.value,
+        WarningStatus.UNDER_REVIEW.value,
+        WarningStatus.APPROVED.value,
+        WarningStatus.PUBLISHED.value,
+    ]
+    assert [item["from_status"] for item in audit] == [
+        None,
+        WarningStatus.CANDIDATE.value,
+        WarningStatus.UNDER_REVIEW.value,
+        WarningStatus.APPROVED.value,
+    ]
 
 
 def test_invalid_transition_is_rejected(workflow):
@@ -191,3 +204,39 @@ def test_rejected_warning_is_terminal(workflow):
             ActorRole.ANALYST,
             "Reopen",
         )
+
+
+def test_atomic_sandbox_publication_creates_one_outbox_message(workflow):
+    service, repository = workflow
+    event = service.process_forecast(_heat_run())[0]
+    service.transition(
+        event.event_id,
+        WarningStatus.UNDER_REVIEW,
+        "analyst-1",
+        ActorRole.ANALYST,
+        "Evidence checked",
+    )
+    service.transition(
+        event.event_id,
+        WarningStatus.APPROVED,
+        "approver-1",
+        ActorRole.APPROVER,
+        "Approved for sandbox publication",
+    )
+
+    version, publication, created = service.publish_to_sandbox(
+        event.event_id,
+        "publisher-1",
+        ActorRole.PUBLISHER,
+        "Publish to operations sandbox",
+    )
+    replay_version, replay_publication, replay_created = service.publish_to_sandbox(
+        event.event_id, "publisher-2", ActorRole.PUBLISHER, "Retry publication"
+    )
+
+    assert version.status == WarningStatus.PUBLISHED
+    assert created is True
+    assert replay_created is False
+    assert replay_version == version
+    assert replay_publication == publication
+    assert len(repository.list_sandbox_outbox()) == 1

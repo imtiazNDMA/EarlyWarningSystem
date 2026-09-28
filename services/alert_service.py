@@ -1,5 +1,6 @@
 import json
 import logging
+import time
 
 import pandas as pd
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -272,26 +273,51 @@ class AlertService:
                 ),
                 HumanMessage(content=prompt),
             ]
+            start = time.monotonic()
             response = self.client.invoke(messages)
+            elapsed_ms = round((time.monotonic() - start) * 1000)
             alert_text = response.content
 
-            logger.info(f"Generated alerts for {province} ({len(forecasts)} districts)")
+            logger.info(
+                "llm_generate_alert provider=%s model=%s province=%s "
+                "districts=%d elapsed_ms=%d response_length=%d",
+                "lm-studio",
+                self.model,
+                province,
+                len(forecasts),
+                elapsed_ms,
+                len(alert_text),
+            )
             return alert_text
 
-        except OSError as e:
+        except OSError as exc:
+            elapsed_ms = round((time.monotonic() - start) * 1000)
             logger.error(
-                "Cannot connect to LM Studio at %s. Start its local server and "
-                "load model %s: %s",
-                self.base_url,
+                "llm_generate_alert provider=%s model=%s province=%s "
+                "elapsed_ms=%d error=%s error_class=%s",
+                "lm-studio",
                 self.model,
-                e,
+                province,
+                elapsed_ms,
+                str(exc)[:200],
+                type(exc).__name__,
             )
             raise RuntimeError(
                 "AI alert service is unavailable. Start LM Studio's local server "
                 "and load the configured model."
-            ) from e
-        except Exception as e:
-            logger.error(f"Error generating alerts for {province}: {e}")
+            ) from exc
+        except Exception as exc:
+            elapsed_ms = round((time.monotonic() - start) * 1000)
+            logger.error(
+                "llm_generate_alert provider=%s model=%s province=%s "
+                "elapsed_ms=%d error=%s error_class=%s",
+                "lm-studio",
+                self.model,
+                province,
+                elapsed_ms,
+                str(exc)[:200],
+                type(exc).__name__,
+            )
             raise
 
     def save_district_alerts(

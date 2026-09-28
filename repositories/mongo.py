@@ -6,6 +6,7 @@ from pymongo.errors import DuplicateKeyError
 
 from domain.forecast import ForecastRun
 from domain.hazard import HazardFinding
+from domain.publication import OutboxMessage, SandboxPublication
 from domain.warning import WarningEvent, WarningVersion
 from repositories.keys import parse_cache_key
 
@@ -35,6 +36,9 @@ class MongoRepository:
         self.hazard_findings = database["hazard_findings"]
         self.warning_events = database["warning_events"]
         self.warning_versions = database["warning_versions"]
+        self.warning_audit_events = database["warning_audit_events"]
+        self.sandbox_publications = database["sandbox_publications"]
+        self.sandbox_outbox = database["sandbox_delivery_outbox"]
 
     def initialize(self) -> None:
         self.ping()
@@ -113,6 +117,21 @@ class MongoRepository:
             [("event_id", ASCENDING), ("version", ASCENDING)],
             unique=True,
             name="uq_warning_event_version",
+        )
+        self.warning_audit_events.create_index(
+            [("event_id", ASCENDING), ("version", ASCENDING)],
+            unique=True,
+            name="uq_warning_audit_event_version",
+        )
+        self.sandbox_publications.create_index(
+            [("event_id", ASCENDING), ("warning_version", ASCENDING)],
+            unique=True,
+            name="uq_sandbox_publication_version",
+        )
+        self.sandbox_outbox.create_index(
+            [("message_id", ASCENDING)],
+            unique=True,
+            name="uq_sandbox_outbox_message",
         )
 
     def save_forecast_run(self, run: ForecastRun) -> bool:
@@ -198,6 +217,9 @@ class MongoRepository:
             self.warning_events.insert_one(event.to_document())
             try:
                 self.warning_versions.insert_one(version.to_document())
+                self.warning_audit_events.insert_one(
+                    self._audit_document(version, None, "candidate_created")
+                )
             except Exception:
                 self.warning_events.delete_one(
                     {
@@ -231,11 +253,34 @@ class MongoRepository:
         )
         return WarningVersion.from_document(document) if document else None
 
+    def list_warning_events(
+        self, source_run_ids: set[str] | None = None
+    ) -> list[WarningEvent]:
+        if source_run_ids is None:
+            documents = self.warning_events.find({})
+        else:
+            version_documents = self.warning_versions.find(
+                {"source_run_ids": {"$in": list(source_run_ids)}}
+            )
+            event_ids = {document["event_id"] for document in version_documents}
+            documents = self.warning_events.find({"event_id": {"$in": list(event_ids)}})
+        return [WarningEvent.from_document(document) for document in documents]
+
     def save_warning_transition(
         self, event: WarningEvent, version: WarningVersion
     ) -> None:
         try:
             self.warning_versions.insert_one(version.to_document())
+            prior = self.get_warning_version(
+                version.event_id, version.supersedes_version
+            )
+            self.warning_audit_events.insert_one(
+                self._audit_document(
+                    version,
+                    prior.status.value if prior else None,
+                    "status_transition",
+                )
+            )
         except DuplicateKeyError as exc:
             raise ValueError("warning version already exists") from exc
         result = self.warning_events.update_one(
@@ -255,7 +300,62 @@ class MongoRepository:
             self.warning_versions.delete_one(
                 {"event_id": version.event_id, "version": version.version}
             )
+            self.warning_audit_events.delete_one(
+                {"event_id": version.event_id, "version": version.version}
+            )
             raise ValueError("warning event was concurrently modified")
+
+    @staticmethod
+    def _audit_document(
+        version: WarningVersion, from_status: str | None, action: str
+    ) -> dict:
+        return {
+            "event_id": version.event_id,
+            "version": version.version,
+            "action": action,
+            "from_status": from_status,
+            "to_status": version.status.value,
+            "actor_id": version.created_by,
+            "actor_role": (
+                version.approvals[-1].role.value
+                if version.approvals
+                else "system"
+            ),
+            "reason": version.reason,
+            "occurred_at": version.created_at,
+            "source_run_ids": list(version.source_run_ids),
+            "snapshot": version.to_document(),
+        }
+
+    def list_warning_audit_events(self, event_id: str) -> list[dict]:
+        return list(
+            self.warning_audit_events.find(
+                {"event_id": event_id}, {"_id": 0}, sort=[("version", 1)]
+            )
+        )
+
+    def publish_warning_to_sandbox(
+        self,
+        event: WarningEvent,
+        version: WarningVersion,
+        publication: SandboxPublication,
+        message: OutboxMessage,
+    ) -> bool:
+        del event, version, publication, message
+        raise RuntimeError(
+            "atomic sandbox publication requires the PostgreSQL repository"
+        )
+
+    def get_sandbox_publication(
+        self, event_id: str, warning_version: int
+    ) -> SandboxPublication | None:
+        document = self.sandbox_publications.find_one(
+            {"event_id": event_id, "warning_version": warning_version}
+        )
+        return SandboxPublication.from_document(document) if document else None
+
+    def list_sandbox_outbox(self) -> list[dict]:
+        return list(self.sandbox_outbox.find({}, {"_id": 0}, sort=[("created_at", 1)]))
 
     def ping(self) -> None:
         self.client.admin.command("ping")

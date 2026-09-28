@@ -4,6 +4,7 @@ import pandas as pd
 
 from domain.forecast import ForecastRun
 from domain.hazard import HazardFinding
+from domain.publication import OutboxMessage, SandboxPublication
 from domain.warning import WarningEvent, WarningVersion
 
 
@@ -66,6 +67,26 @@ class Repository(Protocol):
         self, event_id: str, version: int
     ) -> WarningVersion | None: ...
 
+    def list_warning_events(
+        self, source_run_ids: set[str] | None = None
+    ) -> list[WarningEvent]: ...
+
     def save_warning_transition(
         self, event: WarningEvent, version: WarningVersion
     ) -> None: ...
+
+    def list_warning_audit_events(self, event_id: str) -> list[dict]: ...
+
+    def publish_warning_to_sandbox(
+        self,
+        event: WarningEvent,
+        version: WarningVersion,
+        publication: SandboxPublication,
+        message: OutboxMessage,
+    ) -> bool: ...
+
+    def get_sandbox_publication(
+        self, event_id: str, warning_version: int
+    ) -> SandboxPublication | None: ...
+
+    def list_sandbox_outbox(self) -> list[dict]: ...

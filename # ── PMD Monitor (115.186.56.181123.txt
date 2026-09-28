@@ -1,0 +1,5 @@
+# ── PMD Monitor (115.186.56.181:12304) ──────────────────────────────────────
+PMD_MONITOR_URL=https://115.186.56.181:12304
+PMD_MONITOR_USER=PMD
+PMD_MONITOR_PASS=Ab123456
+PMD_FC_API_KEY=pmd1234567123pmd@km3t123

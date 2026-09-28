@@ -38,6 +38,7 @@ class ForecastIngestionCoordinator:
             and latest.freshness_at(now) == DataStatus.FRESH
             and not force_refresh
         ):
+            self._notify_saved(latest)
             return ForecastResult(latest, DataStatus.FRESH, False)
 
         key = (location.location_id, forecast_days)
@@ -52,6 +53,7 @@ class ForecastIngestionCoordinator:
                 and latest.freshness_at(now) == DataStatus.FRESH
                 and not force_refresh
             ):
+                self._notify_saved(latest)
                 return ForecastResult(latest, DataStatus.FRESH, False)
 
             if not self.repository.acquire_refresh_lease(
@@ -133,6 +135,11 @@ class ForecastIngestionCoordinator:
                 self.repository.release_refresh_lease(
                     location.location_id, forecast_days
                 )
+
+    def _notify_saved(self, run: ForecastRun) -> None:
+        """Ensure cached runs also pass through idempotent downstream workflows."""
+        if self.on_saved is not None:
+            self.on_saved(run)
 
     def _get_lock(self, key: tuple[str, int]) -> threading.Lock:
         with self._locks_guard:

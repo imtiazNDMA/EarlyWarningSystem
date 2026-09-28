@@ -1,5 +1,6 @@
 """Application service for deterministic findings and warning lifecycle."""
 
+import json
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -7,6 +8,7 @@ from uuid import uuid4
 
 from domain.forecast import ForecastRun
 from domain.hazard import HazardFinding
+from domain.publication import OutboxMessage, SandboxPublication
 from domain.warning import (
     ROLE_POLICY,
     TRANSITIONS,
@@ -40,6 +42,122 @@ class HazardWorkflowService:
             self.repository.save_hazard_finding(finding)
             events.append(self._ensure_candidate(finding, run.run_id))
         return events
+
+    def events_for_runs(self, run_ids: set[str]) -> list[WarningEvent]:
+        """Return deterministic warning candidates linked to source runs."""
+        return self.repository.list_warning_events(run_ids)
+
+    def list_events(self, status: WarningStatus | None = None) -> list[WarningEvent]:
+        """List warning events, optionally filtered by current status."""
+        events = self.repository.list_warning_events()
+        if status is not None:
+            events = [event for event in events if event.current_status == status]
+        return sorted(events, key=lambda event: event.updated_at, reverse=True)
+
+    def get_event_detail(self, event_id: str) -> dict:
+        """Return the active canonical warning, finding, and audit history."""
+        event = self.repository.get_warning_event(event_id)
+        if event is None:
+            raise KeyError(f"warning event not found: {event_id}")
+        version = self.repository.get_warning_version(
+            event.event_id, event.active_version
+        )
+        if version is None:
+            raise RuntimeError("active warning version is missing")
+        finding = self.repository.get_hazard_finding(version.finding_fingerprint)
+        if finding is None:
+            raise RuntimeError("hazard finding is missing")
+        publication = self.repository.get_sandbox_publication(
+            event.event_id, event.active_version
+        )
+        return {
+            "event": event.to_document(),
+            "version": version.to_document(),
+            "finding": finding.to_document(),
+            "audit": self.repository.list_warning_audit_events(event.event_id),
+            "sandbox_publication": (
+                publication.to_document() if publication else None
+            ),
+        }
+
+    def publish_to_sandbox(
+        self, event_id: str, actor_id: str, role: ActorRole, reason: str
+    ) -> tuple[WarningVersion, SandboxPublication, bool]:
+        """Publish one approved version and atomically create its outbox message."""
+        event = self.repository.get_warning_event(event_id)
+        if event is None:
+            raise KeyError(f"warning event not found: {event_id}")
+        current = self.repository.get_warning_version(event_id, event.active_version)
+        if current is None:
+            raise RuntimeError("active warning version is missing")
+        if current.status == WarningStatus.PUBLISHED:
+            existing = self.repository.get_sandbox_publication(
+                event_id, current.version
+            )
+            if existing is None:
+                raise RuntimeError("published warning has no sandbox publication")
+            return current, existing, False
+
+        self._validate_transition(
+            current,
+            WarningStatus.PUBLISHED,
+            actor_id,
+            role,
+            reason,
+        )
+        now = self.clock()
+        approval = Approval(
+            actor_id=actor_id,
+            role=role,
+            decision=WarningStatus.PUBLISHED.value,
+            reason=reason.strip(),
+            decided_at=now,
+        )
+        published = replace(
+            current,
+            version=current.version + 1,
+            status=WarningStatus.PUBLISHED,
+            created_at=now,
+            created_by=actor_id,
+            reason=reason.strip(),
+            approvals=current.approvals + (approval,),
+            supersedes_version=current.version,
+        )
+        updated_event = replace(
+            event,
+            active_version=published.version,
+            current_status=WarningStatus.PUBLISHED,
+            updated_at=now,
+        )
+        publication = SandboxPublication(
+            publication_id=f"pub_{event_id}_{published.version}",
+            event_id=event_id,
+            warning_version=published.version,
+            channel="operations-dashboard-sandbox",
+            actor_id=actor_id,
+            published_at=published.created_at,
+            payload=json.loads(
+                json.dumps(published.to_document(), default=str)
+            ),
+        )
+        message = OutboxMessage(
+            message_id=f"outbox_{event_id}_{published.version}",
+            publication_id=publication.publication_id,
+            channel=publication.channel,
+            status="pending",
+            created_at=published.created_at,
+            payload=publication.to_document(),
+        )
+        if not self.repository.publish_warning_to_sandbox(
+            updated_event, published, publication, message
+        ):
+            existing = self.repository.get_sandbox_publication(
+                event_id, published.version
+            )
+            if existing is None:
+                raise RuntimeError("sandbox publication transaction failed")
+            return published, existing, False
+        return published, publication, True
 
     def _ensure_candidate(
         self, finding: HazardFinding, source_run_id: str

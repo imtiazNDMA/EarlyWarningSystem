@@ -1070,6 +1070,45 @@
 
       return html;
     }
+
+    function appendForecastAssessment(container, assessment) {
+      if (!assessment || !Array.isArray(assessment.districts)) return;
+
+      const section = document.createElement('section');
+      section.className = 'forecast-assessment mt-3';
+
+      const heading = document.createElement('h6');
+      heading.textContent = 'Forecast and Threat Assessment';
+      section.appendChild(heading);
+
+      assessment.districts.forEach(item => {
+        const article = document.createElement('article');
+        article.className = 'district-alert-box';
+
+        const title = document.createElement('div');
+        title.className = 'district-alert-header';
+        title.textContent = item.district;
+        article.appendChild(title);
+
+        const summary = document.createElement('p');
+        summary.className = 'english-text mb-2';
+        summary.textContent = item.forecast_summary;
+        article.appendChild(summary);
+
+        const threat = document.createElement('p');
+        threat.className = 'all-alerts-message';
+        threat.textContent = item.threat_statement;
+        article.appendChild(threat);
+
+        section.appendChild(article);
+      });
+
+      const overall = document.createElement('p');
+      overall.className = 'all-alerts-message fw-bold';
+      overall.textContent = assessment.threat_statement;
+      section.appendChild(overall);
+      container.appendChild(section);
+    }
     // Function to load all alerts
     async function loadAllAlerts() {
       const days = document.getElementById('forecast_days').value;
@@ -1194,10 +1233,13 @@
 
         const result = await response.json();
 
-        if (result.status === 'success') {
+        if (result.status === 'success' || result.status === 'no_imminent_threat_identified') {
           showNotification(result.message);
           const alertContent = document.getElementById('alertContent');
-          alertContent.innerHTML = formatAlertText(result.alert_text);
+          alertContent.innerHTML = result.alert_text && Object.keys(result.alert_text).length
+            ? formatAlertText(result.alert_text)
+            : '';
+          appendForecastAssessment(alertContent, result.assessment);
 
           // Typing animation for full alerts - summarize into a single string for better visual
           const allMessages = Array.from(alertContent.querySelectorAll('.all-alerts-message'));

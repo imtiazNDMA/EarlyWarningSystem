@@ -1,5 +1,7 @@
 import hashlib
 import json
+import logging
+import time
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -12,6 +14,9 @@ from domain.forecast import (
     Location,
     freshness_windows,
 )
+from services.api_usage import record_call
+
+logger = logging.getLogger(__name__)
 
 
 class OpenMeteoProvider:
@@ -67,9 +72,52 @@ class OpenMeteoProvider:
             "timezone": location.timezone,
             "forecast_days": forecast_days,
         }
-        response = self.session.get(self.base_url, params=params, timeout=self.timeout)
-        response.raise_for_status()
-        payload = response.json()
+        start = time.monotonic()
+        try:
+            response = self.session.get(
+                self.base_url, params=params, timeout=self.timeout
+            )
+            elapsed_ms = round((time.monotonic() - start) * 1000)
+            response.raise_for_status()
+            payload = response.json()
+            record_call(
+                provider="open-meteo",
+                district=location.district,
+                status_code=response.status_code,
+                elapsed_ms=elapsed_ms,
+                success=True,
+            )
+            logger.info(
+                "open_meteo_fetch provider=%s district=%s status=%d "
+                "elapsed_ms=%d forecast_days=%d",
+                "open-meteo",
+                location.district,
+                response.status_code,
+                elapsed_ms,
+                forecast_days,
+            )
+        except requests.RequestException as exc:
+            elapsed_ms = round((time.monotonic() - start) * 1000)
+            status_code = getattr(exc.response, "status_code", None)
+            record_call(
+                provider="open-meteo",
+                district=location.district,
+                status_code=status_code,
+                elapsed_ms=elapsed_ms,
+                success=False,
+                error_message=str(exc)[:200],
+            )
+            logger.error(
+                "open_meteo_fetch provider=%s district=%s status=%s "
+                "elapsed_ms=%d error=%s error_class=%s",
+                "open-meteo",
+                location.district,
+                status_code or "timeout",
+                elapsed_ms,
+                str(exc)[:200],
+                type(exc).__name__,
+            )
+            raise
         retrieved_at = datetime.now(UTC)
         quality = self._validate(payload, forecast_days)
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))

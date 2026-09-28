@@ -1,0 +1,63 @@
+{
+  "allow_target_additions": true,
+  "collections": {
+    "alerts": {
+      "matches": true,
+      "missing": [],
+      "source_count": 0,
+      "source_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "target_count": 0,
+      "target_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "unexpected": []
+    },
+    "forecast_runs": {
+      "matches": true,
+      "missing": [],
+      "source_count": 15,
+      "source_digest": "3a882602f16bf2ade99a9ca249b20b2ffe96aba181a26d2c82418dd96859a6b3",
+      "target_count": 16,
+      "target_digest": "4ca8abe910adc9b13b3df652a102fffbb37634d119e742716e9ece81dbb012d6",
+      "unexpected": [
+        "05bfbd38-a127-49ee-b453-bb378d97d1db|1c006f7b7c25878ed5670b3822d48211df0e4aac9a467a7d6e2b603c6ce3c447"
+      ]
+    },
+    "hazard_findings": {
+      "matches": true,
+      "missing": [],
+      "source_count": 1,
+      "source_digest": "4626269a40a36c23dc9d2880a6a2675925fc888b0c654e33203284c8e3c390da",
+      "target_count": 1,
+      "target_digest": "4626269a40a36c23dc9d2880a6a2675925fc888b0c654e33203284c8e3c390da",
+      "unexpected": []
+    },
+    "warning_events": {
+      "matches": true,
+      "missing": [],
+      "source_count": 1,
+      "source_digest": "59ea23190bfe584d985c9180989afef7d2f8bb6dcf0a01f86ca387fc162b9337",
+      "target_count": 1,
+      "target_digest": "59ea23190bfe584d985c9180989afef7d2f8bb6dcf0a01f86ca387fc162b9337",
+      "unexpected": []
+    },
+    "warning_versions": {
+      "matches": true,
+      "missing": [],
+      "source_count": 1,
+      "source_digest": "ef924ead96312d91deedd18d848ca419132def76edb736410a14dcbd3e49fa94",
+      "target_count": 1,
+      "target_digest": "ef924ead96312d91deedd18d848ca419132def76edb736410a14dcbd3e49fa94",
+      "unexpected": []
+    },
+    "weather_cache": {
+      "matches": true,
+      "missing": [],
+      "source_count": 0,
+      "source_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "target_count": 0,
+      "target_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "unexpected": []
+    }
+  },
+  "matches": true,
+  "report_version": 1
+}

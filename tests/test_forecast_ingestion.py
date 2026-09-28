@@ -69,6 +69,26 @@ def test_fresh_run_avoids_provider_call():
     provider.fetch.assert_not_called()
 
 
+def test_fresh_cached_run_invokes_downstream_workflow():
+    repository = InMemoryRepository()
+    cached = build_run()
+    repository.save_forecast_run(cached)
+    provider = MagicMock()
+    on_saved = MagicMock()
+    coordinator = ForecastIngestionCoordinator(
+        provider,
+        repository,
+        clock=lambda: NOW,
+        on_saved=on_saved,
+    )
+
+    result = coordinator.get_forecast(LAHORE, 3)
+
+    assert result.status == DataStatus.FRESH
+    provider.fetch.assert_not_called()
+    on_saved.assert_called_once_with(cached)
+
+
 def test_saved_forecast_invokes_post_save_workflow():
     repository = InMemoryRepository()
     provider = MagicMock()

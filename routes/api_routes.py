@@ -1,13 +1,13 @@
 import json
 import logging
-import time
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, jsonify, request
 
+from domain.warning import ActorRole, InvalidWarningTransitionError, WarningStatus
 from extensions import get_service
 from models import PROVINCES
 from services import database
-from utils.background import background_tasks
+from services.warning_language_service import WarningLanguageService, _parse_district
 from utils.formatting import create_weather_dataframe
 from utils.validation import (
     validate_api_request_data,
@@ -16,9 +16,112 @@ from utils.validation import (
     validate_province,
 )
 
+_warning_renderer = WarningLanguageService()
+
 # Initialize Blueprint
 api_bp = Blueprint("api", __name__)
 logger = logging.getLogger(__name__)
+
+
+def _operator_identity():
+    """Read temporary explicit actor headers until authentication is introduced."""
+    actor_id = request.headers.get("X-Actor-Id", "").strip()
+    role_value = request.headers.get("X-Actor-Role", "").strip().lower()
+    if not actor_id or not role_value:
+        raise ValueError("X-Actor-Id and X-Actor-Role headers are required")
+    try:
+        role = ActorRole(role_value)
+    except ValueError as exc:
+        raise ValueError("X-Actor-Role is invalid") from exc
+    return actor_id, role
+
+
+def _warning_error(error):
+    if isinstance(error, KeyError):
+        return jsonify({"status": "not_found", "message": str(error)}), 404
+    if isinstance(error, InvalidWarningTransitionError):
+        return jsonify({"status": "rejected", "message": str(error)}), 409
+    if isinstance(error, ValueError):
+        return jsonify({"status": "error", "message": str(error)}), 400
+    logger.exception("Warning operation failed")
+    return jsonify(
+        {"status": "unavailable", "message": "Warning operation is unavailable"}
+    ), 503
+
+
+@api_bp.route("/warnings", methods=["GET"])
+def list_warnings():
+    """List current warning events for the operator review queue."""
+    status_value = request.args.get("status")
+    try:
+        _operator_identity()
+        status = WarningStatus(status_value) if status_value else None
+        events = get_service("hazard_workflow").list_events(status)
+        return jsonify(
+            {
+                "status": "success",
+                "warnings": [event.to_document() for event in events],
+            }
+        )
+    except ValueError as exc:
+        return jsonify({"status": "error", "message": str(exc)}), 400
+
+
+@api_bp.route("/warnings/<event_id>", methods=["GET"])
+def get_warning(event_id):
+    """Return canonical evidence and immutable audit history for review."""
+    try:
+        _operator_identity()
+        detail = get_service("hazard_workflow").get_event_detail(event_id)
+        return jsonify({"status": "success", **detail})
+    except Exception as exc:
+        return _warning_error(exc)
+
+
+@api_bp.route("/warnings/<event_id>/transitions", methods=["POST"])
+def transition_warning(event_id):
+    """Advance a warning using the domain role and separation policy."""
+    data = request.get_json(silent=True) or {}
+    try:
+        actor_id, role = _operator_identity()
+        target = WarningStatus(data.get("target", ""))
+        if target == WarningStatus.PUBLISHED:
+            raise InvalidWarningTransitionError(
+                "published status requires the sandbox publication endpoint"
+            )
+        version = get_service("hazard_workflow").transition(
+            event_id, target, actor_id, role, data.get("reason", "")
+        )
+        return jsonify({"status": "success", "version": version.to_document()})
+    except Exception as exc:
+        return _warning_error(exc)
+
+
+@api_bp.route("/warnings/<event_id>/publish-sandbox", methods=["POST"])
+def publish_warning_sandbox(event_id):
+    """Publish an approved warning to the operations-dashboard sandbox only."""
+    data = request.get_json(silent=True) or {}
+    try:
+        actor_id, role = _operator_identity()
+        if role not in {ActorRole.PUBLISHER, ActorRole.ADMIN}:
+            raise InvalidWarningTransitionError(
+                "publisher or admin role is required for sandbox publication"
+            )
+        version, publication, created = get_service(
+            "hazard_workflow"
+        ).publish_to_sandbox(
+            event_id, actor_id, role, data.get("reason", "")
+        )
+        return jsonify(
+            {
+                "status": "success",
+                "created": created,
+                "version": version.to_document(),
+                "publication": publication.to_document(),
+            }
+        )
+    except Exception as exc:
+        return _warning_error(exc)
 
 
 @api_bp.route("/get_forecast/<province>/<district>/<int:days>")
@@ -89,8 +192,14 @@ def get_alert(province, district, days):
 
     data = get_service("alert").get_alert(province, district, days)
     if not data:
-        return jsonify({"district": district, "status": "no_data", "alert": "⚠️ No alert generated yet."})
-    
+        return jsonify(
+            {
+                "district": district,
+                "status": "no_data",
+                "alert": "No alert generated yet.",
+            }
+        )
+
     data["status"] = "success"
     return jsonify(data)
 
@@ -132,7 +241,7 @@ def get_all_alerts(days):
                                 "english": alert_text,
                                 "urdu": "",
                             }
-                    except:
+                    except (json.JSONDecodeError, TypeError):
                         # Fallback for plain text
                         all_alerts[province][district] = {
                             "english": alert_text,
@@ -216,206 +325,188 @@ def generate_forecast():
 
 @api_bp.route("/generate_alerts", methods=["POST"])
 def generate_alerts():
-    try:
-        data = request.get_json()
-        if not data:
-            return (
-                jsonify({"status": "error", "message": "Invalid JSON data"}),
-                400,
-            )
-
-        # Validate input data
-        is_valid, error_msg = validate_api_request_data(data)
-        if not is_valid:
-            logger.warning(f"Invalid alerts request: {error_msg}")
-            return jsonify({"status": "error", "message": error_msg}), 400
-
-        province = data.get("province", "Punjab")
-        districts = data.get("districts", [])
-        forecast_days = data.get("forecast_days", 1)
-
-    except Exception as e:
-        logger.error(f"Error parsing alerts request: {e}")
-        return (
-            jsonify({"status": "error", "message": "Invalid request format"}),
-            400,
-        )
-
-    try:
-        weather_service = get_service("weather")
-        alert_service = get_service("alert")
-        app = current_app._get_current_object()
-
-        # Get selected districts or all districts in province
-        if not districts:
-            districts_to_fetch = PROVINCES[province]
-        else:
-            districts_to_fetch = {
-                d: PROVINCES[province][d] for d in districts if d in PROVINCES[province]
-            }
-
-        # Define the background task function
-        def generate_alerts_task():
-            """Background task for generating alerts"""
-            with app.app_context():
-                weather_data = weather_service.get_bulk_weather_data(
-                    province, districts_to_fetch, forecast_days
-                )
-
-                if not weather_data:
-                    logger.error("Failed to fetch weather data for alert generation")
-                    return None
-
-                # Convert to DataFrames
-                forecasts = {}
-                for d, data in weather_data.items():
-                    daily = data["daily"]
-                    # Normalize data to ensure all values are lists for DataFrame creation
-                    normalized_daily = {}
-                    for key in [
-                        "time",
-                        "temperature_2m_max",
-                        "temperature_2m_min",
-                        "precipitation_sum",
-                        "precipitation_probability_max",
-                        "windspeed_10m_max",
-                        "windgusts_10m_max",
-                        "weathercode",
-                        "snowfall_sum",
-                        "uv_index_max",
-                    ]:
-                        value = daily.get(key)
-                        normalized_daily[key] = (
-                            value if isinstance(value, list) else [value]
-                        )
-
-                    cache_key = f"alerts_{province}_{forecast_days}_{d}"
-                    df = create_weather_dataframe(normalized_daily, cache_key)
-                    forecasts[d] = df
-
-                alert_text = alert_service.generate_alert(
-                    province, forecasts, forecast_days
-                )
-                alerts = alert_service.parse_district_alerts(alert_text)
-
-                alert_service.purge_cache(
-                    province, list(forecasts.keys()), forecast_days
-                )
-                alert_service.save_district_alerts(alerts, forecast_days, province)
-
-                return {
-                    "status": "success",
-                    "message": f"Alerts generated for {province}",
-                    "alert_text": alert_text,
-                    "province": province,
-                }
-
-        # Start background task
-        task_id = f"alerts_{province}_{forecast_days}_{time.time()}"
-        background_tasks.run_task(task_id, generate_alerts_task)
-
-        return jsonify(
-            {
-                "status": "processing",
-                "message": f"Alert generation started for {province}. This may take a few minutes.",
-                "task_id": task_id,
-                "province": province,
-            }
-        )
-
-    except Exception as e:
-        logger.error(f"Error in generate_alerts: {e}", exc_info=True)
-        return jsonify(
-            {
-                "status": "error",
-                "message": "Failed to start alert generation. Please try again later.",
-            }
-        )
+    return _run_deterministic_analysis(request.get_json(silent=True))
 
 
 @api_bp.route("/generate_forecast_and_alerts", methods=["POST"])
 def generate_forecast_and_alerts():
-    try:
-        data = request.get_json()
-        if not data:
-            return (
-                jsonify({"status": "error", "message": "Invalid JSON data"}),
-                400,
-            )
+    return _run_deterministic_analysis(request.get_json(silent=True))
 
-        # Validate input data
-        is_valid, error_msg = validate_api_request_data(data)
-        if not is_valid:
-            logger.warning(f"Invalid combined request: {error_msg}")
-            return jsonify({"status": "error", "message": error_msg}), 400
 
-        province = data.get("province", "Punjab")
-        districts = data.get("districts", [])
-        forecast_days = data.get("forecast_days", 1)
+def _run_deterministic_analysis(data):
+    """Ingest forecasts and report rule-engine candidates without LLM decisions."""
+    if not data:
+        return jsonify({"status": "error", "message": "Invalid JSON data"}), 400
+    is_valid, error_msg = validate_api_request_data(data)
+    if not is_valid:
+        return jsonify({"status": "error", "message": error_msg}), 400
 
-    except Exception as e:
-        logger.error(f"Error parsing combined request: {e}")
-        return (
-            jsonify({"status": "error", "message": "Invalid request format"}),
-            400,
-        )
+    province = data.get("province", "PUNJAB")
+    districts = data.get("districts", [])
+    forecast_days = data.get("forecast_days", 1)
+    district_source = PROVINCES[province]
+    districts_to_fetch = (
+        district_source
+        if not districts
+        else {district: district_source[district] for district in districts}
+    )
 
     try:
-        # Get selected districts or all districts in province
-        if not districts:
-            districts_to_fetch = PROVINCES[province]
-        else:
-            districts_to_fetch = {
-                d: PROVINCES[province][d] for d in districts if d in PROVINCES[province]
-            }
-
-        # Generate forecasts
-        weather_service = get_service("weather")
-        alert_service = get_service("alert")
-
-        weather_data = weather_service.get_bulk_weather_data(
+        weather_data = get_service("weather").get_bulk_weather_data(
             province, districts_to_fetch, forecast_days
         )
-
-        if not weather_data:
-            return jsonify(
-                {"status": "error", "message": "Failed to fetch weather data."}
-            )
-
-        # Convert to DataFrames for alert generation
-        forecasts = {}
-        for d, data in weather_data.items():
-            daily = data["daily"]
-            # Ensure all values are lists (handle scalar values from legacy cache)
-            for key in daily:
-                if not isinstance(daily[key], list):
-                    daily[key] = [daily[key]]
-
-            cache_key = f"combined_{province}_{forecast_days}_{d}"
-            df = create_weather_dataframe(daily, cache_key)
-            forecasts[d] = df
-
-        # Generate alerts
-        alert_text = alert_service.generate_alert(province, forecasts, forecast_days)
-        alerts = alert_service.parse_district_alerts(alert_text)
-
-        # Purge old alerts before saving new ones to ensure fresh data
-        alert_service.purge_cache(province, list(forecasts.keys()), forecast_days)
-
-        # Save district-level alerts
-        alert_service.save_district_alerts(alerts, forecast_days, province)
-
+    except Exception:
+        logger.exception("Deterministic analysis failed during forecast ingestion")
         return jsonify(
             {
-                "status": "success",
-                "message": f"Forecasts and alerts generated for {len(weather_data)} districts in {province}",
-                "alert_text": alert_text,
-                "province": province,
+                "status": "unavailable",
+                "message": (
+                    "Forecast analysis is unavailable; existing warnings are "
+                    "unchanged."
+                ),
+                "requested_districts": len(districts_to_fetch),
+                "available_districts": 0,
+                "candidate_count": 0,
             }
-        )
+        ), 503
 
-    except Exception as ex:
-        return jsonify({"status": "error", "ollama": "error", "message": str(ex)}), 503
+    available = len(weather_data)
+    if available != len(districts_to_fetch):
+        return jsonify(
+            {
+                "status": "insufficient_data",
+                "message": "Forecast coverage is incomplete; no all-clear was issued.",
+                "requested_districts": len(districts_to_fetch),
+                "available_districts": available,
+                "candidate_count": 0,
+            }
+        ), 206
+
+    run_ids = {
+        payload.get("_meta", {}).get("run_id")
+        for payload in weather_data.values()
+        if payload.get("_meta", {}).get("run_id")
+    }
+    if len(run_ids) != len(weather_data):
+        return jsonify(
+            {
+                "status": "insufficient_data",
+                "message": (
+                    "Forecast provenance is incomplete; an imminent-threat "
+                    "statement cannot be issued."
+                ),
+                "requested_districts": len(districts_to_fetch),
+                "available_districts": available,
+                "candidate_count": 0,
+            }
+        ), 206
+    hazard_workflow = get_service("hazard_workflow")
+    events = hazard_workflow.events_for_runs(run_ids)
+
+    try:
+        alert_text, warning_versions = _render_warning_versions(
+            events, hazard_workflow, weather_data
+        )
+    except RuntimeError as exc:
+        logger.error("Warning assessment failed closed: %s", exc)
+        return jsonify(
+            {
+                "status": "unavailable",
+                "message": (
+                    "Stored warning state is incomplete; an imminent-threat "
+                    "statement cannot be issued."
+                ),
+                "requested_districts": len(districts_to_fetch),
+                "available_districts": available,
+                "candidate_count": len(events),
+            }
+        ), 503
+
+    try:
+        assessment = get_service("forecast_assessment").assess(
+            weather_data, warning_versions, forecast_days
+        )
+    except ValueError as exc:
+        logger.warning("Forecast assessment rejected incomplete data: %s", exc)
+        return jsonify(
+            {
+                "status": "insufficient_data",
+                "message": (
+                    "Forecast detail is incomplete; an imminent-threat statement "
+                    "cannot be issued."
+                ),
+                "requested_districts": len(districts_to_fetch),
+                "available_districts": available,
+                "candidate_count": len(events),
+            }
+        ), 206
+
+    if warning_versions:
+        status = "success"
+        message = (
+            f"Created {len(events)} deterministic warning candidate(s). "
+            "Review required before publication."
+        )
+    else:
+        status = "no_imminent_threat_identified"
+        message = assessment.threat_statement
+
+    return jsonify(
+        {
+            "status": status,
+            "message": message,
+            "alert_text": alert_text,
+            "assessment": assessment.to_dict(),
+            "province": province,
+            "forecast_days": forecast_days,
+            "requested_districts": len(districts_to_fetch),
+            "available_districts": available,
+            "candidate_count": len(events),
+            "event_ids": [event.event_id for event in events],
+        }
+    )
+
+
+def _render_warning_versions(events, hazard_workflow, weather_data):
+    """Load canonical versions and render bilingual candidate text."""
+    alert_text: dict[str, dict[str, str]] = {}
+    warning_versions = []
+    for event in events:
+        version = hazard_workflow.repository.get_warning_version(
+            event.event_id, event.active_version
+        )
+        if version is None:
+            raise RuntimeError(
+                f"active warning version is missing for event {event.event_id}"
+            )
+        warning_versions.append(version)
+        district_key = _parse_district(version.location_id)
+        forecast = weather_data.get(district_key) or weather_data.get(
+            district_key.upper()
+        )
+        if forecast is None:
+            raise RuntimeError(
+                f"warning location does not match requested forecasts: "
+                f"{version.location_id}"
+            )
+        try:
+            rendered = _warning_renderer.render(version, forecast=forecast)
+        except Exception as exc:
+            raise RuntimeError(
+                f"bilingual rendering failed for event {event.event_id}"
+            ) from exc
+        alert_text[district_key] = {
+            "english": rendered.english,
+            "urdu": rendered.urdu,
+            "renderer": rendered.renderer,
+            "schema_version": rendered.schema_version,
+            "prompt_version": rendered.prompt_version,
+            "glossary_version": rendered.glossary_version,
+            "validator_version": rendered.validator_version,
+            "model": rendered.model,
+            "prompt_hash": rendered.prompt_hash,
+        }
+    return alert_text, warning_versions
 
 
 @api_bp.route("/purge_cache", methods=["POST"])
@@ -443,7 +534,10 @@ def purge_cache():
         return jsonify(
             {
                 "status": "success",
-                "message": f"Cache purged successfully. Deleted approx {purged_count} records.",
+                "message": (
+                    "Cache purged successfully. "
+                    f"Deleted approx {purged_count} records."
+                ),
                 "purged_count": purged_count,
             }
         )
@@ -459,3 +553,12 @@ def health_check():
     health_status = get_service("health")()
     status_code = 200 if health_status["status"] == "healthy" else 503
     return jsonify(health_status), status_code
+
+
+@api_bp.route("/usage")
+def api_usage():
+    """Return daily API usage counters for tracked providers."""
+    from services.api_usage import get_all_usage
+
+    usage = get_all_usage()
+    return jsonify({"status": "success", "usage": usage})

@@ -13,11 +13,14 @@ from config import Config
 logger = logging.getLogger(__name__)
 
 
-def check_mongodb_status():
-    """Check that the configured MongoDB repository is reachable."""
+def check_database_status():
+    """Check that the configured operational repository is reachable."""
     try:
         if has_app_context() and "repository" in current_app.extensions:
-            current_app.extensions["repository"].ping()
+            repository = current_app.extensions["repository"]
+            repository.ping()
+            backend = type(repository).__name__
+            return True, f"Operational database accessible via {backend}"
         else:
             client = MongoClient(
                 Config.MONGODB_URI,
@@ -27,8 +30,13 @@ def check_mongodb_status():
             client.close()
         return True, f"MongoDB database {Config.MONGODB_DATABASE} accessible"
     except Exception as e:
-        logger.error(f"MongoDB status check failed: {e}")
-        return False, f"MongoDB error: {str(e)}"
+        logger.error(f"Database status check failed: {e}")
+        return False, f"Database error: {str(e)}"
+
+
+def check_mongodb_status():
+    """Backward-compatible alias for the operational database health check."""
+    return check_database_status()
 
 
 def check_lm_studio_status():
@@ -91,7 +99,7 @@ def get_health_status():
         dict: Health status information
     """
     checks = {
-        "mongodb_status": check_mongodb_status(),
+        "database_status": check_database_status(),
         "lm_studio_status": check_lm_studio_status(),
         "openmeteo_api": check_openmeteo_api(),
         "file_system": check_file_system(),

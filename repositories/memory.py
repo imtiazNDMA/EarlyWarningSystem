@@ -7,6 +7,7 @@ import pandas as pd
 
 from domain.forecast import ForecastRun
 from domain.hazard import HazardFinding
+from domain.publication import OutboxMessage, SandboxPublication
 from domain.warning import WarningEvent, WarningVersion
 from repositories.keys import parse_cache_key
 
@@ -30,6 +31,9 @@ class InMemoryRepository:
         self.warning_events: dict[str, WarningEvent] = {}
         self.warning_versions: dict[tuple[str, int], WarningVersion] = {}
         self.warning_fingerprints: dict[str, str] = {}
+        self.warning_audit_events: list[dict] = []
+        self.sandbox_publications: dict[tuple[str, int], SandboxPublication] = {}
+        self.sandbox_outbox: dict[str, OutboxMessage] = {}
         self._warning_lock = Lock()
 
     def initialize(self) -> None:
@@ -103,6 +107,21 @@ class InMemoryRepository:
             self.warning_events[event.event_id] = event
             self.warning_versions[(event.event_id, version.version)] = version
             self.warning_fingerprints[event.dedupe_fingerprint] = event.event_id
+            self.warning_audit_events.append(
+                {
+                    "event_id": event.event_id,
+                    "version": version.version,
+                    "action": "candidate_created",
+                    "from_status": None,
+                    "to_status": version.status.value,
+                    "actor_id": version.created_by,
+                    "actor_role": "system",
+                    "reason": version.reason,
+                    "occurred_at": version.created_at,
+                    "source_run_ids": list(version.source_run_ids),
+                    "snapshot": version.to_document(),
+                }
+            )
             return True
 
     def get_warning_event(self, event_id: str) -> WarningEvent | None:
@@ -119,6 +138,23 @@ class InMemoryRepository:
     ) -> WarningVersion | None:
         return self.warning_versions.get((event_id, version))
 
+    def list_warning_events(
+        self, source_run_ids: set[str] | None = None
+    ) -> list[WarningEvent]:
+        events = list(self.warning_events.values())
+        if source_run_ids is None:
+            return events
+        return [
+            event
+            for event in events
+            if set(
+                self.warning_versions[
+                    (event.event_id, event.active_version)
+                ].source_run_ids
+            )
+            & source_run_ids
+        ]
+
     def save_warning_transition(
         self, event: WarningEvent, version: WarningVersion
     ) -> None:
@@ -129,8 +165,86 @@ class InMemoryRepository:
             key = (event.event_id, version.version)
             if key in self.warning_versions:
                 raise ValueError("warning version already exists")
+            prior_status = self.warning_versions[
+                (event.event_id, version.supersedes_version)
+            ].status.value
             self.warning_versions[key] = version
             self.warning_events[event.event_id] = event
+            self.warning_audit_events.append(
+                {
+                    "event_id": event.event_id,
+                    "version": version.version,
+                    "action": "status_transition",
+                    "from_status": prior_status,
+                    "to_status": version.status.value,
+                    "actor_id": version.created_by,
+                    "actor_role": (
+                        version.approvals[-1].role.value
+                        if version.approvals
+                        else "system"
+                    ),
+                    "reason": version.reason,
+                    "occurred_at": version.created_at,
+                    "source_run_ids": list(version.source_run_ids),
+                    "snapshot": version.to_document(),
+                }
+            )
+
+    def list_warning_audit_events(self, event_id: str) -> list[dict]:
+        return [
+            deepcopy(item)
+            for item in self.warning_audit_events
+            if item["event_id"] == event_id
+        ]
+
+    def publish_warning_to_sandbox(
+        self,
+        event: WarningEvent,
+        version: WarningVersion,
+        publication: SandboxPublication,
+        message: OutboxMessage,
+    ) -> bool:
+        with self._warning_lock:
+            key = (publication.event_id, publication.warning_version)
+            if key in self.sandbox_publications:
+                return False
+            current = self.warning_events.get(event.event_id)
+            if current is None or current.active_version != version.supersedes_version:
+                raise ValueError("warning event was concurrently modified")
+            version_key = (event.event_id, version.version)
+            if version_key in self.warning_versions:
+                raise ValueError("warning version already exists")
+            prior = self.warning_versions[
+                (event.event_id, version.supersedes_version)
+            ]
+            self.warning_versions[version_key] = version
+            self.warning_events[event.event_id] = event
+            self.warning_audit_events.append(
+                {
+                    "event_id": event.event_id,
+                    "version": version.version,
+                    "action": "status_transition",
+                    "from_status": prior.status.value,
+                    "to_status": version.status.value,
+                    "actor_id": version.created_by,
+                    "actor_role": version.approvals[-1].role.value,
+                    "reason": version.reason,
+                    "occurred_at": version.created_at,
+                    "source_run_ids": list(version.source_run_ids),
+                    "snapshot": version.to_document(),
+                }
+            )
+            self.sandbox_publications[key] = publication
+            self.sandbox_outbox[message.message_id] = message
+            return True
+
+    def get_sandbox_publication(
+        self, event_id: str, warning_version: int
+    ) -> SandboxPublication | None:
+        return self.sandbox_publications.get((event_id, warning_version))
+
+    def list_sandbox_outbox(self) -> list[dict]:
+        return [item.to_document() for item in self.sandbox_outbox.values()]
 
     def ping(self) -> None:
         return None

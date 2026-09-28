@@ -52,6 +52,7 @@ def _repository() -> MongoRepository:
     repository.hazard_findings = MagicMock()
     repository.warning_events = MagicMock()
     repository.warning_versions = MagicMock()
+    repository.warning_audit_events = MagicMock()
     return repository
 
 

@@ -33,7 +33,7 @@ class TestAlertService:
         """Test AlertService initialization"""
         assert self.service.client is not None
         self.mock_client_class.assert_called_once_with(
-            model="zai-org/glm-4.7-flash",
+            model="qwen/qwen3.8-27b",
             base_url="http://127.0.0.1:1234/v1",
             api_key="lm-studio",
             temperature=0.2,

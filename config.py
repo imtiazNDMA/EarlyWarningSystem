@@ -7,8 +7,9 @@ import secrets
 
 from dotenv import load_dotenv
 
-# Load environment variables
-load_dotenv()
+# The project-local file is authoritative for local development. Deployments should
+# omit it and supply environment variables through their secret/configuration system.
+load_dotenv(override=True)
 
 
 class Config:
@@ -26,7 +27,7 @@ class Config:
     MAX_DISTRICTS_PER_REQUEST = int(os.getenv("MAX_DISTRICTS_PER_REQUEST", 100))
 
     # API Configuration
-    LM_STUDIO_MODEL = os.getenv("LM_STUDIO_MODEL", "zai-org/glm-4.7-flash")
+    LM_STUDIO_MODEL = os.getenv("LM_STUDIO_MODEL", "qwen/qwen3.8-27b")
     LM_STUDIO_BASE_URL = os.getenv(
         "LM_STUDIO_BASE_URL", "http://127.0.0.1:1234/v1"
     ).rstrip("/")
@@ -36,12 +37,20 @@ class Config:
     TIMEZONE = os.getenv("TIMEZONE", "Asia/Karachi")
     FORECAST_FRESH_SECONDS = int(os.getenv("FORECAST_FRESH_SECONDS", 10800))
     FORECAST_STALE_SECONDS = int(os.getenv("FORECAST_STALE_SECONDS", 21600))
+    OPENMETEO_DAILY_LIMIT = int(os.getenv("OPENMETEO_DAILY_LIMIT", 10000))
 
     # Application Configuration
     CACHE_TIME = int(os.getenv("CACHE_TIME", 43200))
     MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://127.0.0.1:27017")
     MONGODB_DATABASE = os.getenv("MONGODB_DATABASE", "early_warnings")
     MONGODB_TIMEOUT_MS = int(os.getenv("MONGODB_TIMEOUT_MS", 5000))
+
+    DATABASE_URL = os.getenv(
+        "DATABASE_URL",
+        "postgresql://early_warnings:early_warnings_dev@127.0.0.1:5433/early_warnings",
+    )
+    DATABASE_CONNECT_TIMEOUT = int(os.getenv("DATABASE_CONNECT_TIMEOUT", 5))
+    REPOSITORY_BACKEND = os.getenv("REPOSITORY_BACKEND", "mongodb").lower()
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
     LOG_FILE = os.getenv("LOG_FILE", "app.log")
 
@@ -63,10 +72,11 @@ class Config:
         # Check for insecure secret key in production
         if (
             cls.ENV == "production"
-            and cls.SECRET_KEY == "dev_secret_key_change_in_production"
+            and cls.SECRET_KEY == "dev_secret_key_change_in_production"  # noqa: S105
         ):
             raise ValueError(
-                "Cannot use default SECRET_KEY in production. Set a secure SECRET_KEY environment variable."
+                "Cannot use default SECRET_KEY in production. "
+                "Set a secure SECRET_KEY environment variable."
             )
 
         return True

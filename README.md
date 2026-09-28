@@ -73,7 +73,7 @@ graph TD
 ### Prerequisites
 
 * Python 3.10+
-* LM Studio with its local server enabled and `zai-org/glm-4.7-flash` loaded
+* LM Studio with its local server enabled and `qwen/qwen3.8-27b` loaded
 
 ### Setup
 
@@ -115,7 +115,7 @@ graph TD
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `LM_STUDIO_BASE_URL` | OpenAI-compatible local endpoint | `http://127.0.0.1:1234/v1` |
-| `LM_STUDIO_MODEL` | Local model identifier | `zai-org/glm-4.7-flash` |
+| `LM_STUDIO_MODEL` | Local model identifier | `qwen/qwen3.8-27b` |
 | `LM_STUDIO_API_KEY` | Placeholder key required by the client | `lm-studio` |
 | `SECRET_KEY` | Session encryption key | `dev_secret` |
 | `CACHE_TIME` | Data persistence duration (seconds) | `43200` |
