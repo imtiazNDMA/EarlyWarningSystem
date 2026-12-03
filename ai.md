@@ -10,6 +10,13 @@ OpenAI-compatible endpoint — LM Studio with a Qwen model locally, or Groq in t
 
 ---
 
+> **Direction change, 2026-12-03.** The architecture brief in
+> [`docs/planning/ARCHITECTURE_BRIEF.md`](docs/planning/ARCHITECTURE_BRIEF.md) supersedes this plan
+> where they disagree: every alert needs human approval before it becomes active, users have
+> roles, inference is local-first, and the target is operational use rather than a portfolio demo.
+> Automated dissemination stays out of scope. The backlog is in
+> [`docs/planning/GITHUB_BACKLOG.md`](docs/planning/GITHUB_BACKLOG.md).
+
 ## 1. Goal and success criteria
 
 **Goal.** A system that watches multiple hazard data sources for every district in Pakistan on a schedule, decides by itself where something needs attention, investigates those districts with tool-calling agents, and publishes grounded bilingual (English/Urdu) alerts — with every step of its reasoning visible in the UI.
@@ -36,7 +43,7 @@ OpenAI-compatible endpoint — LM Studio with a Qwen model locally, or Groq in t
   and no spend; Groq removes local hardware as a constraint. Tracked in issue #24.
 - Frontend: **React + TypeScript + MapLibre GL** single-page app.
 - Agent capabilities: **autonomous monitoring**, **multiple data sources as tools**, **analyst chat copilot**.
-- Not included: a human approval queue. Publication is gated by an automated verifier instead (section 6.4).
+- ~~Not included: a human approval queue.~~ Superseded 2026-12-03: the verifier gates drafts, and an authorised reviewer approves an alert before it becomes active (brief, Stage 8).
 
 ---
 
@@ -614,12 +621,10 @@ limit. Tracked in issues #38 and #39.
 
 ## 13. Non-goals
 
-- Human approval or editorial workflow.
 - Alert dissemination by SMS, WhatsApp, email or push.
-- User accounts and roles beyond a single admin token.
 - Training or fine-tuning models.
 - Coverage outside Pakistan, or sub-district resolution.
-- Official operational use; this is a demonstration system.
+- Automatic dissemination of approved alerts; approval does not send anything.
 
 ---
 
