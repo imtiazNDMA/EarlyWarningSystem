@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Observability: JSON logs, Prometheus and Grafana; our own tables are the agent trace

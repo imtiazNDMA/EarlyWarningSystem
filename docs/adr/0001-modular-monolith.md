@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # One deployable backend, not microservices

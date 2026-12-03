@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # A fixed graph orchestrates four model roles

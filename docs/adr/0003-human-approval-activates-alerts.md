@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # A reviewer's approval, not the verifier, makes an alert active
