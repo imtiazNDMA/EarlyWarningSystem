@@ -26,6 +26,9 @@ services:
       EWS_LLM_BASE_URL: ${EWS_LLM_BASE_URL:-}
       EWS_LLM_MODEL: ${EWS_LLM_MODEL:-}
       EWS_LLM_API_KEY: ${EWS_LLM_API_KEY:-}
+      # Read by the API to report the schedule; the worker acts on them
+      EWS_CYCLE_INTERVAL_MINUTES: ${EWS_CYCLE_INTERVAL_MINUTES:-180}
+      EWS_CYCLE_TIMEOUT_MINUTES: ${EWS_CYCLE_TIMEOUT_MINUTES:-60}
     ports:
       - "${EWS_API_PORT:-8000}:8000"
     depends_on:
@@ -40,6 +43,25 @@ services:
       interval: 3s
       timeout: 5s
       retries: 20
+
+  # Runs a monitoring cycle at every schedule boundary
+  worker:
+    build: ./backend
+    command: ["python", "-m", "ews.cycles.worker"]
+    environment:
+      EWS_DATABASE_URL: postgresql+asyncpg://ews:ews@db:5432/ews
+      # Minutes between cycles, on boundaries from midnight UTC; 0 turns it off
+      EWS_CYCLE_INTERVAL_MINUTES: ${EWS_CYCLE_INTERVAL_MINUTES:-180}
+      EWS_CYCLE_TIMEOUT_MINUTES: ${EWS_CYCLE_TIMEOUT_MINUTES:-60}
+      EWS_LLM_PROVIDER: ${EWS_LLM_PROVIDER:-lm_studio}
+      EWS_LLM_BASE_URL: ${EWS_LLM_BASE_URL:-}
+      EWS_LLM_MODEL: ${EWS_LLM_MODEL:-}
+      EWS_LLM_API_KEY: ${EWS_LLM_API_KEY:-}
+    depends_on:
+      # The API applies migrations and loads the district registry at start
+      api:
+        condition: service_healthy
+    restart: on-failure
 
   web:
     build: ./frontend

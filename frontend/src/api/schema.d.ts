@@ -237,6 +237,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Schedule
+         * @description The cycle schedule and the latest run, however it was triggered.
+         */
+        get: operations["schedule_api_schedule_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/signals": {
         parameters: {
             query?: never;
@@ -501,6 +521,22 @@ export interface components {
             signals: components["schemas"]["SignalOut"][];
         };
         /**
+         * CycleStatsOut
+         * @description How recent monitoring cycles went.
+         */
+        CycleStatsOut: {
+            /** Failures Last 24H */
+            failures_last_24h: number;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Last Status */
+            last_status: ("running" | "succeeded" | "failed") | null;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Overdue */
+            overdue: boolean;
+        };
+        /**
          * DailyForecast
          * @description One day of forecast for one location. Missing values are None.
          */
@@ -596,13 +632,14 @@ export interface components {
         };
         /**
          * HealthResponse
-         * @description Overall status plus the result of each check.
+         * @description Overall status, the result of each check and recent cycle statistics.
          */
         HealthResponse: {
             /** Checks */
             checks: {
                 [key: string]: components["schemas"]["CheckResult"];
             };
+            cycles?: components["schemas"]["CycleStatsOut"] | null;
             /**
              * Status
              * @enum {string}
@@ -658,6 +695,17 @@ export interface components {
             status: "running" | "succeeded" | "failed";
             /** Trigger */
             trigger: string;
+        };
+        /**
+         * ScheduleOut
+         * @description When cycles run unattended, and how the latest one went.
+         */
+        ScheduleOut: {
+            /** Interval Minutes */
+            interval_minutes: number;
+            last_run: components["schemas"]["RunOut"] | null;
+            /** Next Run At */
+            next_run_at: string | null;
         };
         /**
          * SignalOut
@@ -1042,6 +1090,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Another cycle is running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -1134,6 +1189,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    schedule_api_schedule_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleOut"];
                 };
             };
         };

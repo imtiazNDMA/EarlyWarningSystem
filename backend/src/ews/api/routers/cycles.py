@@ -20,7 +20,9 @@ from ews.api.dependencies import (
 )
 from ews.cycles.events import EventType, SessionFactory, stream_events
 from ews.cycles.models import HazardSignal, Run
+from ews.cycles.schedule import next_cycle_at
 from ews.cycles.service import (
+    CycleAlreadyRunningError,
     latest_successful_run,
     list_runs,
     run_cycle,
@@ -108,6 +110,7 @@ class CurrentSignals(BaseModel):
     dependencies=[Depends(require_admin)],
     responses={
         status.HTTP_401_UNAUTHORIZED: {"description": "Missing or wrong admin token"},
+        status.HTTP_409_CONFLICT: {"description": "Another cycle is running"},
         status.HTTP_503_SERVICE_UNAVAILABLE: {
             "description": "No admin token is configured"
         },
@@ -126,16 +129,43 @@ async def trigger_run(
     The response is 201 even when the cycle fails, because the run is recorded
     either way; check ``status`` and ``error``.
     """
-    run = await run_cycle(
-        session,
-        client,
-        air_quality_client,
-        settings,
-        trigger="manual",
-        events=events,
-        gateway=gateway,
-    )
+    try:
+        run = await run_cycle(
+            session,
+            client,
+            air_quality_client,
+            settings,
+            trigger="manual",
+            events=events,
+            gateway=gateway,
+        )
+    except CycleAlreadyRunningError as error:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Another cycle is running"
+        ) from error
     return RunOut.model_validate(run)
+
+
+class ScheduleOut(BaseModel):
+    """When cycles run unattended, and how the latest one went."""
+
+    # 0 when scheduling is off
+    interval_minutes: int
+    next_run_at: dt.datetime | None
+    last_run: RunOut | None
+
+
+@router.get("/schedule")
+async def schedule(session: SessionDep, settings: SettingsDep) -> ScheduleOut:
+    """The cycle schedule and the latest run, however it was triggered."""
+    latest = await list_runs(session, limit=1)
+    return ScheduleOut(
+        interval_minutes=settings.cycle_interval_minutes,
+        next_run_at=next_cycle_at(
+            dt.datetime.now(dt.UTC), settings.cycle_interval_minutes
+        ),
+        last_run=RunOut.model_validate(latest[0]) if latest else None,
+    )
 
 
 @router.get("/runs")

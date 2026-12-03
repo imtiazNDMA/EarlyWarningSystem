@@ -1,5 +1,6 @@
 """Tests for the health endpoint."""
 
+import datetime as dt
 from collections.abc import AsyncIterator
 
 import httpx
@@ -10,6 +11,7 @@ from sqlalchemy.pool import NullPool
 
 from ews.api.dependencies import get_llm_gateway, get_session
 from ews.core.db import create_engine
+from ews.cycles.models import Run
 from tests.conftest import Model, llm_gateway_answering
 
 # Nothing listens on port 1, so connections are refused immediately
@@ -32,6 +34,13 @@ class TestHealth:
             "checks": {
                 "database": {"status": "pass", "message": "reachable"},
                 "llm": {"status": "pass", "message": "lm_studio: qwen-test is loaded"},
+            },
+            "cycles": {
+                "last_run_at": None,
+                "last_status": None,
+                "last_success_at": None,
+                "failures_last_24h": 0,
+                "overdue": False,
             },
         }
 
@@ -78,3 +87,57 @@ class TestHealth:
         assert response.status_code == 503
         assert body["status"] == "unhealthy"
         assert body["checks"]["database"]["status"] == "fail"
+
+    async def test_reports_recent_cycle_statistics(
+        self, client: AsyncClient, db_session: AsyncSession
+    ) -> None:
+        now = dt.datetime.now(dt.UTC)
+        succeeded_at = now - dt.timedelta(hours=2)
+        db_session.add_all(
+            [
+                Run(
+                    trigger="scheduled",
+                    status="failed",
+                    started_at=now - dt.timedelta(hours=30),
+                    finished_at=now - dt.timedelta(hours=30),
+                ),
+                Run(
+                    trigger="scheduled",
+                    status="succeeded",
+                    started_at=succeeded_at - dt.timedelta(minutes=5),
+                    finished_at=succeeded_at,
+                ),
+                Run(
+                    trigger="scheduled",
+                    status="failed",
+                    started_at=now - dt.timedelta(hours=1),
+                    finished_at=now - dt.timedelta(hours=1),
+                ),
+            ]
+        )
+        await db_session.commit()
+
+        cycles = (await client.get("/api/health")).json()["cycles"]
+
+        assert cycles["last_status"] == "failed"
+        assert dt.datetime.fromisoformat(cycles["last_success_at"]) == succeeded_at
+        # The failure 30 hours ago is outside the window
+        assert cycles["failures_last_24h"] == 1
+        assert cycles["overdue"] is False
+
+    async def test_flags_an_overdue_schedule(
+        self, client: AsyncClient, db_session: AsyncSession
+    ) -> None:
+        # Interval (3 h) plus timeout (1 h) has passed with no new cycle
+        db_session.add(
+            Run(
+                trigger="scheduled",
+                status="succeeded",
+                started_at=dt.datetime.now(dt.UTC) - dt.timedelta(hours=5),
+            )
+        )
+        await db_session.commit()
+
+        cycles = (await client.get("/api/health")).json()["cycles"]
+
+        assert cycles["overdue"] is True

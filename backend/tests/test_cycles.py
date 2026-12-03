@@ -1,6 +1,7 @@
 """Tests for monitoring cycles: triggering a run and reading its signals."""
 
 import copy
+import datetime as dt
 from typing import Any
 
 from fastapi import FastAPI
@@ -8,6 +9,7 @@ from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ews.cycles.models import Run
 from ews.sources.models import SourceSnapshot
 from tests.conftest import (
     ADMIN_TOKEN,
@@ -80,6 +82,23 @@ class TestTriggerRun:
         assert upstream.requests[0].url.params["forecast_days"] == "7"
         assert upstream.air_quality is not None
         assert upstream.air_quality.requests[0].url.params["forecast_days"] == "5"
+
+    async def test_refuses_while_another_cycle_is_running(
+        self, client: AsyncClient, upstream: Upstream, db_session: AsyncSession
+    ) -> None:
+        db_session.add(
+            Run(
+                trigger="scheduled",
+                status="running",
+                started_at=dt.datetime.now(dt.UTC),
+            )
+        )
+        await db_session.commit()
+
+        response = await client.post("/api/runs", headers=ADMIN)
+
+        assert response.status_code == 409
+        assert upstream.calls == 0
 
     async def test_failed_source_is_recorded_on_the_run(
         self, client: AsyncClient, upstream: Upstream, db_session: AsyncSession

@@ -590,6 +590,68 @@
         "title": "CurrentSignals",
         "type": "object"
       },
+      "CycleStatsOut": {
+        "description": "How recent monitoring cycles went.",
+        "properties": {
+          "failures_last_24h": {
+            "title": "Failures Last 24H",
+            "type": "integer"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "last_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "running",
+                  "succeeded",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Status"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "last_run_at",
+          "last_status",
+          "last_success_at",
+          "failures_last_24h",
+          "overdue"
+        ],
+        "title": "CycleStatsOut",
+        "type": "object"
+      },
       "DailyForecast": {
         "description": "One day of forecast for one location. Missing values are None.",
         "properties": {
@@ -863,7 +925,7 @@
         "type": "object"
       },
       "HealthResponse": {
-        "description": "Overall status plus the result of each check.",
+        "description": "Overall status, the result of each check and recent cycle statistics.",
         "properties": {
           "checks": {
             "additionalProperties": {
@@ -871,6 +933,16 @@
             },
             "title": "Checks",
             "type": "object"
+          },
+          "cycles": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CycleStatsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "enum": [
@@ -1009,6 +1081,44 @@
           "error"
         ],
         "title": "RunOut",
+        "type": "object"
+      },
+      "ScheduleOut": {
+        "description": "When cycles run unattended, and how the latest one went.",
+        "properties": {
+          "interval_minutes": {
+            "title": "Interval Minutes",
+            "type": "integer"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At"
+          }
+        },
+        "required": [
+          "interval_minutes",
+          "next_run_at",
+          "last_run"
+        ],
+        "title": "ScheduleOut",
         "type": "object"
       },
       "SignalOut": {
@@ -1679,6 +1789,9 @@
           "401": {
             "description": "Missing or wrong admin token"
           },
+          "409": {
+            "description": "Another cycle is running"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -1803,6 +1916,28 @@
           }
         },
         "summary": "Run Events",
+        "tags": [
+          "cycles"
+        ]
+      }
+    },
+    "/api/schedule": {
+      "get": {
+        "description": "The cycle schedule and the latest run, however it was triggered.",
+        "operationId": "schedule_api_schedule_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Schedule",
         "tags": [
           "cycles"
         ]
