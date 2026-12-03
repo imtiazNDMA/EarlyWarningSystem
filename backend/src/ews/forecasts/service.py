@@ -16,6 +16,7 @@ from ews.districts.models import District
 from ews.sources.errors import SourceError
 from ews.sources.models import SourceSnapshot
 from ews.sources.open_meteo import SOURCE, OpenMeteoForecastClient
+from ews.sources.usage import ApiRequestLog
 
 logger = logging.getLogger(__name__)
 
@@ -127,11 +128,16 @@ async def _ingest_into_configured_database() -> None:
     settings = get_settings()
     engine = create_engine(settings.database_url)
     try:
+        open_session = create_session_factory(engine)
         async with (
             httpx.AsyncClient(timeout=settings.source_timeout_seconds) as http,
-            create_session_factory(engine)() as session,
+            open_session() as session,
         ):
-            client = OpenMeteoForecastClient(http, settings.open_meteo_forecast_url)
+            client = OpenMeteoForecastClient(
+                http,
+                settings.open_meteo_forecast_url,
+                log=ApiRequestLog(open_session, caller="command"),
+            )
             stored = await ingest_all_forecasts(
                 session, client, settings.forecast_batch_size, settings.forecast_days
             )

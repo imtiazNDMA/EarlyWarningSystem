@@ -14,6 +14,7 @@ from ews.core.settings import Settings, get_settings
 from ews.llm.gateway import LLMGateway
 from ews.sources.open_meteo import OpenMeteoForecastClient
 from ews.sources.open_meteo_air_quality import OpenMeteoAirQualityClient
+from ews.sources.usage import ApiRequestLog
 
 
 @asynccontextmanager
@@ -25,11 +26,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine = create_engine(settings.database_url)
     app.state.session_factory = create_session_factory(engine)
     http = httpx.AsyncClient(timeout=settings.source_timeout_seconds)
+    requests = ApiRequestLog(app.state.session_factory, caller="api")
     app.state.forecast_client = OpenMeteoForecastClient(
-        http, settings.open_meteo_forecast_url
+        http, settings.open_meteo_forecast_url, log=requests
     )
     app.state.air_quality_client = OpenMeteoAirQualityClient(
-        http, settings.open_meteo_air_quality_url
+        http, settings.open_meteo_air_quality_url, log=requests
     )
     # The gateway sets its own timeout on each request
     app.state.llm_gateway = LLMGateway.from_settings(settings, http)

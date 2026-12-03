@@ -9,6 +9,8 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from ews.sources.errors import SourceError
+from ews.sources.transport import RetryPolicy, send
+from ews.sources.usage import ApiRequestLog, RequestShape
 
 logger = logging.getLogger(__name__)
 
@@ -85,11 +87,18 @@ class OpenMeteoForecastClient:
     """Fetches daily forecasts, several locations per request."""
 
     def __init__(
-        self, http: httpx.AsyncClient, base_url: str, timezone: str = "Asia/Karachi"
+        self,
+        http: httpx.AsyncClient,
+        base_url: str,
+        timezone: str = "Asia/Karachi",
+        retry: RetryPolicy | None = None,
+        log: ApiRequestLog | None = None,
     ) -> None:
         self._http = http
         self._base_url = base_url
         self._timezone = timezone
+        self._retry = retry or RetryPolicy()
+        self._log = log
 
     async def fetch(
         self, locations: Sequence[Location], days: int
@@ -126,15 +135,15 @@ class OpenMeteoForecastClient:
             "timezone": self._timezone,
             "forecast_days": str(days),
         }
-        try:
-            response = await self._http.get(self._base_url, params=params)
-        except httpx.HTTPError as error:
-            raise SourceError(SOURCE, f"request failed: {error}") from error
-
-        if response.status_code != httpx.codes.OK:
-            raise SourceError(
-                SOURCE, f"HTTP {response.status_code}: {_error_reason(response)}"
-            )
+        response = await send(
+            self._http,
+            SOURCE,
+            self._base_url,
+            params,
+            self._retry,
+            RequestShape(len(locations), len(DAILY_VARIABLES), days),
+            self._log,
+        )
 
         try:
             body = response.json()
@@ -152,12 +161,3 @@ class OpenMeteoForecastClient:
             LocationForecast(payload=payload, days=parse_daily(payload))
             for payload in payloads
         ]
-
-
-def _error_reason(response: httpx.Response) -> str:
-    """The API's own explanation when it sends one, else the start of the body."""
-    try:
-        reason = response.json().get("reason")
-    except (ValueError, AttributeError):
-        reason = None
-    return str(reason or response.text[:200])

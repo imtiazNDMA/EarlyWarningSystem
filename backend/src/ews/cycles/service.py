@@ -49,6 +49,7 @@ from ews.sources.open_meteo import OpenMeteoForecastClient, parse_daily
 from ews.sources.open_meteo_air_quality import SOURCE as AIR_QUALITY_SOURCE
 from ews.sources.open_meteo_air_quality import OpenMeteoAirQualityClient
 from ews.sources.open_meteo_air_quality import parse_daily as parse_air_quality_daily
+from ews.sources.usage import ApiRequestLog
 
 logger = logging.getLogger(__name__)
 
@@ -650,9 +651,12 @@ async def _run_against_configured_database() -> None:
             httpx.AsyncClient(timeout=settings.source_timeout_seconds) as http,
             open_session() as session,
         ):
-            client = OpenMeteoForecastClient(http, settings.open_meteo_forecast_url)
+            requests = ApiRequestLog(open_session, caller="command")
+            client = OpenMeteoForecastClient(
+                http, settings.open_meteo_forecast_url, log=requests
+            )
             air_quality_client = OpenMeteoAirQualityClient(
-                http, settings.open_meteo_air_quality_url
+                http, settings.open_meteo_air_quality_url, log=requests
             )
             await run_cycle(
                 session,

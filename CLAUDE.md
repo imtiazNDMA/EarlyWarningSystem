@@ -67,6 +67,12 @@ npm run generate:api
   or Groq. Tests script the provider with `httpx.MockTransport` and never call a model.
 - Source clients return typed records and raise `SourceError`. Raw payloads are saved
   as `source_snapshots` before use so alerts can cite immutable evidence.
+- Every source request goes through `ews.sources.transport.send`: timeouts, connection
+  errors, 429 (honouring `Retry-After`, failing at once past the cap) and 5xx are
+  retried with jittered exponential backoff (`RetryPolicy`), and every attempt is
+  written to `api_requests` by `ApiRequestLog` on its own session, like `run_events`.
+  Rows store the endpoint, never the query string, and a weighted-call estimate that
+  counts each location as one call. Tests pass `NO_WAIT` so retries do not sleep.
 - The `worker` service (`ews.cycles.worker`) starts a cycle at every
   `EWS_CYCLE_INTERVAL_MINUTES` boundary counted from midnight UTC (0 turns it off);
   `next_cycle_at` lets the API report the next time without asking the worker. At

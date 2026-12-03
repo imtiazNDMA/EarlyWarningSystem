@@ -104,8 +104,12 @@ per hour and 600 per minute" ([terms](https://open-meteo.com/en/terms)), and 300
 calls per month ([pricing](https://open-meteo.com/en/pricing)). Calls are weighted:
 requests covering more than 10 variables or more than two weeks for a single location
 count as more than one call, computed fractionally
-([pricing](https://open-meteo.com/en/pricing)). A seven-day, one-variable,
-155-location request stays well inside one call. No rate-limit headers are returned.
+([pricing](https://open-meteo.com/en/pricing)); its examples (15 variables over two
+weeks = 1.5 calls, over four weeks = 3.0) fit `variables / 10 × days / 14`, each at
+least 1. The pricing page does **not** say how a request for several locations is
+counted (checked 2026-12-03), so `ews.sources.usage.weighted_calls` counts each
+location as one call: about 310 per cycle for 155 districts, the conservative reading.
+No rate-limit headers are returned.
 Open-Meteo reserves the right to "block applications and IP addresses that misuse our
 service without prior notice" ([terms](https://open-meteo.com/en/terms)).
 

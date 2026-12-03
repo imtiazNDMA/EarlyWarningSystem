@@ -130,11 +130,26 @@ class TestTriggerRun:
         sources = set(await db_session.scalars(select(SourceSnapshot.source)))
         assert sources == {"open-meteo-forecast"}
 
+    async def test_a_source_that_exhausts_its_retries_is_not_called_again(
+        self, client: AsyncClient, upstream: Upstream
+    ) -> None:
+        assert upstream.air_quality is not None
+        upstream.air_quality.failing = True
+
+        run = (await client.post("/api/runs", headers=ADMIN)).json()
+
+        assert run["status"] == "succeeded"
+        # Three attempts at the first batch, then no further batches this run
+        assert upstream.air_quality.calls == 3
+        # Weather is untouched: one request per batch of 50
+        assert upstream.calls == 4
+
     async def test_partial_air_quality_failure_rolls_back_every_batch(
         self, client: AsyncClient, upstream: Upstream, db_session: AsyncSession
     ) -> None:
         assert upstream.air_quality is not None
-        upstream.air_quality.fail_on_call = 2
+        # The second batch fails on every attempt, after the first succeeded
+        upstream.air_quality.fail_from_call = 2
 
         run = (await client.post("/api/runs", headers=ADMIN)).json()
 
