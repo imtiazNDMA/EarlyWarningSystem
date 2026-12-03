@@ -295,7 +295,7 @@ data, never treated as calm.
 **Problem.** The brief (Stage 7) asks for a dashboard of usage, quota, latency, errors,
 freshness and ingestion history.
 
-**Proposal.** A provisioned Grafana dashboard (per ADR 6) reading `api_requests`, runs
+**Proposal.** A provisioned Grafana dashboard (per ADR 0005) reading `api_requests`, runs
 and data-quality results: requests over time, weighted calls against quota, latency
 p50/p95, error and retry rates, cache reuse, freshness per source, recent failures.
 
@@ -459,7 +459,7 @@ by category, and review time per period.
 **Problem.** Logs are plain text (F8) and there are no metrics.
 
 **Proposal.** JSON log lines carrying `run_id`; a `/metrics` endpoint (adds
-`prometheus-client`, justified by ADR 6) with cycle duration and outcome, node outcomes,
+`prometheus-client`, justified by ADR 0005) with cycle duration and outcome, node outcomes,
 source requests and errors, LLM latency and tokens, and alerts by status. Prometheus added
 to Compose.
 
@@ -485,7 +485,7 @@ an exporter runs on the LM Studio host.
 
 **Problem.** One shared admin token (F2) cannot record who approved an alert.
 
-**Proposal.** Roles `viewer`, `reviewer`, `admin`, using the mechanism chosen in ADR 7.
+**Proposal.** Roles `viewer`, `reviewer`, `admin`, using the mechanism chosen in ADR 0006.
 State-changing routes check the role; the admin token remains only for machine-triggered
 cycles. Sign-ins and role changes are written to an append-only audit table.
 
