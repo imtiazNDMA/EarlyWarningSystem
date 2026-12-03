@@ -3,6 +3,14 @@
 .env.local
 .env.production
 
+# Database dumps and local databases: never commit data (CI also rejects them)
+backups/
+*.dump
+*.sql.gz
+*.db
+*.sqlite
+*.sqlite3
+
 # Python
 __pycache__/
 *.py[cod]
