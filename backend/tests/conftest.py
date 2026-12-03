@@ -35,6 +35,8 @@ from ews.districts.registry import sync_districts
 from ews.llm.gateway import LLMGateway
 from ews.sources.open_meteo import OpenMeteoForecastClient
 from ews.sources.open_meteo_air_quality import OpenMeteoAirQualityClient
+from ews.sources.transport import RetryPolicy
+from ews.sources.usage import ApiRequestLog
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
@@ -171,6 +173,13 @@ def llm_gateway_answering(
     return LLMGateway.from_settings(Settings(_env_file=None), http)
 
 
+async def _no_wait(_seconds: float) -> None:
+    """Retries in tests happen at once."""
+
+
+NO_WAIT = RetryPolicy(sleep=_no_wait)
+
+
 class Upstream:
     """Stand-in for Open-Meteo: counts calls and can be told how to answer."""
 
@@ -182,11 +191,16 @@ class Upstream:
         self.payload_for: Callable[[str, str], dict[str, Any]] | None = None
         self.air_quality: Upstream | None = None
         self.fail_on_call: int | None = None
+        # Every call from this one on fails, so retries cannot recover
+        self.fail_from_call: int | None = None
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.calls += 1
         self.requests.append(request)
-        if self.failing or self.calls == self.fail_on_call:
+        failing_from = (
+            self.fail_from_call is not None and self.calls >= self.fail_from_call
+        )
+        if self.failing or self.calls == self.fail_on_call or failing_from:
             body = {"error": True, "reason": "unavailable"}
             return httpx.Response(503, json=body)
         latitudes = request.url.params["latitude"].split(",")
@@ -330,7 +344,9 @@ async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
 
 
 @pytest.fixture
-async def upstream(app: FastAPI) -> AsyncIterator[Upstream]:
+async def upstream(
+    app: FastAPI, open_session: SessionFactory
+) -> AsyncIterator[Upstream]:
     """Route the application's forecast client to a stand-in for Open-Meteo."""
     upstream = Upstream()
     transport = httpx.MockTransport(upstream.handle)
@@ -341,9 +357,12 @@ async def upstream(app: FastAPI) -> AsyncIterator[Upstream]:
         httpx.AsyncClient(transport=transport) as http,
         httpx.AsyncClient(transport=air_transport) as air_http,
     ):
-        forecast_client = OpenMeteoForecastClient(http, base_url="https://weather.test")
+        requests = ApiRequestLog(open_session, caller="api")
+        forecast_client = OpenMeteoForecastClient(
+            http, base_url="https://weather.test", retry=NO_WAIT, log=requests
+        )
         air_quality_client = OpenMeteoAirQualityClient(
-            air_http, base_url="https://air.test"
+            air_http, base_url="https://air.test", retry=NO_WAIT, log=requests
         )
         app.dependency_overrides[get_forecast_client] = lambda: forecast_client
         app.dependency_overrides[get_air_quality_client] = lambda: air_quality_client

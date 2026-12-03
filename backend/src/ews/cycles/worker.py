@@ -21,6 +21,7 @@ from ews.cycles.service import CycleAlreadyRunningError, run_cycle
 from ews.llm.gateway import LLMGateway
 from ews.sources.open_meteo import OpenMeteoForecastClient
 from ews.sources.open_meteo_air_quality import OpenMeteoAirQualityClient
+from ews.sources.usage import ApiRequestLog
 
 logger = logging.getLogger(__name__)
 
@@ -65,9 +66,12 @@ async def _serve(settings: Settings) -> None:
     open_session = create_session_factory(engine)
     try:
         async with httpx.AsyncClient(timeout=settings.source_timeout_seconds) as http:
-            client = OpenMeteoForecastClient(http, settings.open_meteo_forecast_url)
+            requests = ApiRequestLog(open_session, caller="worker")
+            client = OpenMeteoForecastClient(
+                http, settings.open_meteo_forecast_url, log=requests
+            )
             air_quality_client = OpenMeteoAirQualityClient(
-                http, settings.open_meteo_air_quality_url
+                http, settings.open_meteo_air_quality_url, log=requests
             )
             gateway = LLMGateway.from_settings(settings, http)
             while True:

@@ -19,6 +19,11 @@ def bound_run_id(run_id: int) -> Iterator[None]:
         _run_id.reset(token)
 
 
+def current_run_id() -> int | None:
+    """The run the current task is working on, if any."""
+    return _run_id.get()
+
+
 class RunIdFilter(logging.Filter):
     """Adds ``run_id`` to each record: the bound run, or ``-`` outside one."""
 

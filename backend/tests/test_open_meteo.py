@@ -11,6 +11,7 @@ import pytest
 
 from ews.sources.errors import SourceError
 from ews.sources.open_meteo import OpenMeteoForecastClient
+from ews.sources.transport import RetryPolicy
 
 FIXTURES = Path(__file__).parent / "fixtures"
 RECORDED: list[dict[str, Any]] = json.loads(
@@ -23,8 +24,20 @@ KARACHI = (24.9469, 67.0585)
 Handler = Callable[[httpx.Request], httpx.Response]
 
 
+class Waits:
+    """Stands in for asyncio.sleep: records each wait instead of waiting."""
+
+    def __init__(self) -> None:
+        self.seconds: list[float] = []
+
+    async def __call__(self, seconds: float) -> None:
+        self.seconds.append(seconds)
+
+
 def client_answering(
-    handler: Handler, requests: list[httpx.Request] | None = None
+    handler: Handler,
+    requests: list[httpx.Request] | None = None,
+    waits: Waits | None = None,
 ) -> OpenMeteoForecastClient:
     """A client whose HTTP calls are answered by the handler."""
 
@@ -34,7 +47,17 @@ def client_answering(
         return handler(request)
 
     http = httpx.AsyncClient(transport=httpx.MockTransport(record))
-    return OpenMeteoForecastClient(http, base_url="https://weather.test/v1/forecast")
+    return OpenMeteoForecastClient(
+        http,
+        base_url="https://weather.test/v1/forecast",
+        retry=RetryPolicy(sleep=waits or Waits()),
+    )
+
+
+def in_turn(*responses: httpx.Response) -> Handler:
+    """A handler that sends the responses in order, one per request."""
+    queue = list(responses)
+    return lambda _request: queue.pop(0)
 
 
 def answer(status: int, body: Any) -> Handler:
@@ -124,3 +147,98 @@ class TestFetch:
 
         with pytest.raises(SourceError, match="temperature_2m_max"):
             await client.fetch([LAHORE], days=3)
+
+
+class TestRetries:
+    """Transient failures are retried with backoff before the source fails."""
+
+    async def test_retries_a_server_error_then_succeeds(self) -> None:
+        requests: list[httpx.Request] = []
+        waits = Waits()
+        client = client_answering(
+            in_turn(httpx.Response(503), httpx.Response(200, json=RECORDED)),
+            requests,
+            waits,
+        )
+
+        forecasts = await client.fetch([LAHORE, KARACHI], days=3)
+
+        assert len(forecasts) == 2
+        assert len(requests) == 2
+        # One wait, between the attempts, no longer than the 1 s base delay
+        assert len(waits.seconds) == 1
+        assert 0 <= waits.seconds[0] <= 1.0
+
+    async def test_gives_up_after_the_last_attempt(self) -> None:
+        requests: list[httpx.Request] = []
+        waits = Waits()
+        client = client_answering(answer(503, {"reason": "busy"}), requests, waits)
+
+        with pytest.raises(SourceError, match="HTTP 503: busy"):
+            await client.fetch([LAHORE], days=3)
+
+        assert len(requests) == 3
+        # Backoff doubles: up to 1 s, then up to 2 s
+        assert len(waits.seconds) == 2
+        assert 0 <= waits.seconds[0] <= 1.0
+        assert 0 <= waits.seconds[1] <= 2.0
+
+    async def test_a_rate_limit_waits_as_long_as_the_server_asks(self) -> None:
+        waits = Waits()
+        client = client_answering(
+            in_turn(
+                httpx.Response(429, headers={"Retry-After": "7"}),
+                httpx.Response(200, json=RECORDED),
+            ),
+            waits=waits,
+        )
+
+        await client.fetch([LAHORE, KARACHI], days=3)
+
+        assert waits.seconds == [7.0]
+
+    async def test_a_client_error_is_not_retried(self) -> None:
+        requests: list[httpx.Request] = []
+        waits = Waits()
+        client = client_answering(
+            answer(400, {"reason": "bad latitude"}), requests, waits
+        )
+
+        with pytest.raises(SourceError, match="HTTP 400: bad latitude"):
+            await client.fetch([LAHORE], days=3)
+
+        assert len(requests) == 1
+        assert waits.seconds == []
+
+    async def test_a_timeout_is_retried(self) -> None:
+        calls = 0
+
+        def slow_then_fine(request: httpx.Request) -> httpx.Response:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise httpx.ReadTimeout("timed out", request=request)
+            return httpx.Response(200, json=RECORDED)
+
+        forecasts = await client_answering(slow_then_fine).fetch(
+            [LAHORE, KARACHI], days=3
+        )
+
+        assert len(forecasts) == 2
+        assert calls == 2
+
+    async def test_a_rate_limit_longer_than_the_cap_fails_at_once(self) -> None:
+        requests: list[httpx.Request] = []
+        waits = Waits()
+        # An exhausted daily quota: waiting within the run cannot help
+        client = client_answering(
+            lambda _request: httpx.Response(429, headers={"Retry-After": "3600"}),
+            requests,
+            waits,
+        )
+
+        with pytest.raises(SourceError, match="HTTP 429"):
+            await client.fetch([LAHORE], days=3)
+
+        assert len(requests) == 1
+        assert waits.seconds == []
