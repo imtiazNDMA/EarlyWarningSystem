@@ -80,3 +80,39 @@
   border-radius: 0.125rem;
   box-shadow: 0 1px 2px rgb(20 48 63 / 0.2);
 }
+
+/* Animated hazard icons on the map: a plate ringed in the level's colour */
+.hz-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background: var(--color-panel);
+  border: 3px solid var(--hz-level);
+  box-shadow: 0 1px 3px rgb(20 48 63 / 35%);
+  pointer-events: none;
+}
+.hz-icon svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hz-cloud { fill: var(--color-panel); }
+.hz-drop { stroke: var(--color-signal); animation: hz-fall 0.9s linear infinite; animation-delay: calc(var(--i) * -0.3s); }
+.hz-flake { fill: var(--color-signal); stroke: none; animation: hz-drift 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * -0.8s); }
+.hz-gust { stroke-dasharray: 26 8; animation: hz-blow 1.2s linear infinite; animation-delay: calc(var(--i) * -0.4s); }
+.hz-rays { transform-origin: 18px 18px; animation: hz-turn 8s linear infinite; }
+.hz-sun { fill: var(--color-panel); animation: hz-pulse 1.6s ease-in-out infinite; transform-origin: 18px 18px; }
+
+@keyframes hz-fall { from { transform: translateY(-3px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(5px); opacity: 0; } }
+@keyframes hz-drift { from { transform: translate(-1px, -3px); opacity: 0; } 30% { opacity: 1; } to { transform: translate(1.5px, 5px); opacity: 0; } }
+@keyframes hz-blow { to { stroke-dashoffset: -34; } }
+@keyframes hz-turn { to { transform: rotate(360deg); } }
+@keyframes hz-pulse { 50% { transform: scale(1.12); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hz-icon * { animation: none !important; }
+}
