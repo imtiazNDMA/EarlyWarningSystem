@@ -518,6 +518,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage
+         * @description Each quota window's estimated use, and a month-end projection.
+         */
+        get: operations["usage_api_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users": {
         parameters: {
             query?: never;
@@ -1363,6 +1383,26 @@ export interface components {
              */
             valid_end_utc: string;
         };
+        /**
+         * QuotaWindowOut
+         * @description Estimated weighted calls in one window against its limit.
+         */
+        QuotaWindowOut: {
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "ok" | "warning" | "exceeded";
+            /** Limit */
+            limit: number;
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "minute" | "hour" | "day" | "month";
+            /** Used */
+            used: number;
+        };
         /** RainfallComparison */
         RainfallComparison: {
             /** Attribution */
@@ -1434,7 +1474,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "run_started" | "step_started" | "step_finished" | "step_failed" | "source_fetched" | "signal_raised" | "analysis_started" | "tool_called" | "tool_result" | "assessment" | "analysis_failed" | "analysis_skipped" | "draft_checked" | "draft_failed" | "alert_held" | "urdu_checked" | "urdu_failed" | "urdu_skipped" | "error" | "run_finished";
+            type: "run_started" | "step_started" | "step_finished" | "step_failed" | "source_fetched" | "signal_raised" | "analysis_started" | "tool_called" | "tool_result" | "assessment" | "analysis_failed" | "analysis_skipped" | "draft_checked" | "draft_failed" | "alert_held" | "urdu_checked" | "urdu_failed" | "urdu_skipped" | "quota_warning" | "error" | "run_finished";
         };
         /**
          * RunOut
@@ -1607,7 +1647,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "run_started" | "step_started" | "step_finished" | "step_failed" | "source_fetched" | "signal_raised" | "analysis_started" | "tool_called" | "tool_result" | "assessment" | "analysis_failed" | "analysis_skipped" | "draft_checked" | "draft_failed" | "alert_held" | "urdu_checked" | "urdu_failed" | "urdu_skipped" | "error" | "run_finished";
+            type: "run_started" | "step_started" | "step_finished" | "step_failed" | "source_fetched" | "signal_raised" | "analysis_started" | "tool_called" | "tool_result" | "assessment" | "analysis_failed" | "analysis_skipped" | "draft_checked" | "draft_failed" | "alert_held" | "urdu_checked" | "urdu_failed" | "urdu_skipped" | "quota_warning" | "error" | "run_finished";
         };
         /**
          * Transition
@@ -1625,6 +1665,21 @@ export interface components {
             reason?: string | null;
             /** Reason Category */
             reason_category?: ("wrong_hazard" | "wrong_severity" | "wrong_timing" | "wrong_area" | "evidence" | "wording" | "translation" | "other") | null;
+        };
+        /**
+         * UsageOut
+         * @description Estimated source quota use; estimates, not the provider's own count.
+         */
+        UsageOut: {
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "ok" | "warning" | "exceeded";
+            /** Projected Month End */
+            projected_month_end: number;
+            /** Windows */
+            windows: components["schemas"]["QuotaWindowOut"][];
         };
         /**
          * UserChange
@@ -2573,6 +2628,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentSignals"];
+                };
+            };
+        };
+    };
+    usage_api_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageOut"];
                 };
             };
         };

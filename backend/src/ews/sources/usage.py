@@ -1,14 +1,22 @@
 """The record of requests made to external sources, and what they cost."""
 
 import dataclasses
+import datetime as dt
 import logging
 from collections.abc import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ews.core.logging import current_run_id
 from ews.cycles.events import SessionFactory
 from ews.sources.models import ApiRequest
+from ews.sources.quota import (
+    QuotaExceededError,
+    QuotaLimits,
+    quota_status,
+    refusal,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -38,9 +46,34 @@ class RequestShape:
 class ApiRequestLog:
     """Writes one row per request attempt, each on a session of its own."""
 
-    def __init__(self, open_session: SessionFactory, caller: str) -> None:
+    def __init__(
+        self,
+        open_session: SessionFactory,
+        caller: str,
+        limits: QuotaLimits | None = None,
+    ) -> None:
         self._open_session = open_session
         self._caller = caller
+        self._limits = limits
+
+    async def check(self, source: str, cost: float) -> None:
+        """Refuse a request that would take a quota window past its cap.
+
+        Raises:
+            QuotaExceededError: If the request must not be sent
+        """
+        if self._limits is None:
+            return
+        async with self._open_session() as session:
+            status = await quota_status(session, dt.datetime.now(dt.UTC), self._limits)
+        reason = refusal(
+            status,
+            cost,
+            in_cycle=current_run_id() is not None,
+            fraction=self._limits.warning_fraction,
+        )
+        if reason:
+            raise QuotaExceededError(source, reason)
 
     async def record(self, row: ApiRequest) -> None:
         """Store the row; a failure is logged, never raised into the fetch."""

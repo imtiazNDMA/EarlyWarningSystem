@@ -40,6 +40,7 @@ EventType = Literal[
     "urdu_checked",
     "urdu_failed",
     "urdu_skipped",
+    "quota_warning",
     "error",
     "run_finished",
 ]
