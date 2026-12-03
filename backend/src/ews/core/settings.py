@@ -43,6 +43,13 @@ class Settings(BaseSettings):
     # An event stream is closed after this long, however the run is doing
     run_events_max_stream_seconds: float = 15 * 60
 
+    # Scheduled cycles. The worker starts one every interval, on boundaries
+    # counted from midnight UTC; 0 turns the worker off
+    cycle_interval_minutes: int = Field(default=180, ge=0)
+    # A cycle still running after this long is failed; the worker also fails
+    # runs left running for longer, which a crashed process leaves behind
+    cycle_timeout_minutes: float = Field(default=60.0, gt=0)
+
     # Language model. Unset values take the provider's default in ews.llm.gateway
     llm_provider: Literal["lm_studio", "groq"] = "lm_studio"
     llm_base_url: str | None = None

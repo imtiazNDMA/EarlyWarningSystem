@@ -1,6 +1,7 @@
 """Health endpoint for monitoring and container orchestration."""
 
 import asyncio
+import datetime as dt
 import logging
 from typing import Literal
 
@@ -10,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.api.dependencies import LLMGatewayDep, SessionDep, SettingsDep
+from ews.cycles.schedule import cycle_stats
 from ews.llm.gateway import LLMGateway
 
 logger = logging.getLogger(__name__)
@@ -24,11 +26,24 @@ class CheckResult(BaseModel):
     message: str
 
 
+class CycleStatsOut(BaseModel):
+    """How recent monitoring cycles went."""
+
+    last_run_at: dt.datetime | None
+    last_status: Literal["running", "succeeded", "failed"] | None
+    last_success_at: dt.datetime | None
+    failures_last_24h: int
+    # No cycle has started for longer than the interval plus the timeout
+    overdue: bool
+
+
 class HealthResponse(BaseModel):
-    """Overall status plus the result of each check."""
+    """Overall status, the result of each check and recent cycle statistics."""
 
     status: Literal["healthy", "unhealthy"]
     checks: dict[str, CheckResult]
+    # Absent when the database cannot be read
+    cycles: CycleStatsOut | None = None
 
 
 async def check_database(session: AsyncSession, timeout_seconds: float) -> CheckResult:
@@ -79,4 +94,17 @@ async def health(
     healthy = database.status == "pass"
     if not healthy:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-    return HealthResponse(status="healthy" if healthy else "unhealthy", checks=checks)
+        return HealthResponse(status="unhealthy", checks=checks)
+    # An overdue schedule is reported, not counted against health: restarting
+    # the API would not bring a stopped worker back
+    stats = await cycle_stats(
+        session,
+        dt.datetime.now(dt.UTC),
+        settings.cycle_interval_minutes,
+        settings.cycle_timeout_minutes,
+    )
+    return HealthResponse(
+        status="healthy",
+        checks=checks,
+        cycles=CycleStatsOut.model_validate(stats, from_attributes=True),
+    )

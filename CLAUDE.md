@@ -22,6 +22,7 @@ Full stack from the repository root:
 docker compose up --build
 docker compose down
 docker compose exec api python -m ews.cycles.service
+docker compose logs -f worker
 ```
 
 Windows helpers provide the same flows: `start.bat`, `stop.bat`, `run-cycle.bat`.
@@ -66,6 +67,13 @@ npm run generate:api
   or Groq. Tests script the provider with `httpx.MockTransport` and never call a model.
 - Source clients return typed records and raise `SourceError`. Raw payloads are saved
   as `source_snapshots` before use so alerts can cite immutable evidence.
+- The `worker` service (`ews.cycles.worker`) starts a cycle at every
+  `EWS_CYCLE_INTERVAL_MINUTES` boundary counted from midnight UTC (0 turns it off);
+  `next_cycle_at` lets the API report the next time without asking the worker. At
+  most one run may be `running`: a partial unique index on `runs` is the lock, so
+  `run_cycle` raises `CycleAlreadyRunningError` (HTTP 409) instead of overlapping. A
+  cycle past `EWS_CYCLE_TIMEOUT_MINUTES` fails itself, any unexpected error fails the
+  run before it propagates, and the worker fails runs a dead process left running.
 - Monitoring cycles are transactional. Failed source ingestion rolls back snapshots,
   signals and alert lifecycle changes while preserving the failed run record.
 - A cycle is a LangGraph graph built per run in `ews.cycles.service`: ingest, screen,

@@ -9,11 +9,13 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Identity,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
 )
+from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -24,6 +26,15 @@ class Run(Base):
     """One monitoring cycle: fetch every source, then screen every district."""
 
     __tablename__ = "runs"
+    # The run record is the lock: at most one cycle runs at a time
+    __table_args__ = (
+        Index(
+            "uq_runs_one_running",
+            "status",
+            unique=True,
+            postgresql_where=sql_text("status = 'running'"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     trigger: Mapped[str] = mapped_column(String(20))

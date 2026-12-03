@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Alert, Run, RunEvent } from '../../api/client'
 import { AlertList } from '../alerts/AlertList'
-import { RunList } from './RunsPanel'
+import { RunList, ScheduleSummary } from './RunsPanel'
 import { RunTimeline } from './RunTimeline'
 import { useRunEvents } from './queries'
 import { buildTimeline, formatDuration, runDuration, stepLabel } from './runs'
@@ -305,6 +305,52 @@ describe('RunList', () => {
     render(<RunList runs={[]} selectedRunId={null} onSelect={vi.fn()} />)
 
     expect(screen.getByText('No monitoring cycle has run yet.')).toBeInTheDocument()
+  })
+})
+
+describe('ScheduleSummary', () => {
+  it('shows the last cycle and the next one in Pakistan time', () => {
+    render(
+      <ScheduleSummary
+        schedule={{
+          data: {
+            interval_minutes: 180,
+            next_run_at: '2026-12-03T12:00:00Z',
+            last_run: run({ status: 'failed', started_at: '2026-12-03T09:00:00Z' }),
+          },
+          isPending: false,
+          isError: false,
+        }}
+      />,
+    )
+
+    expect(screen.getByText('Last cycle: Failed · 3 Dec, 14:00 PKT')).toBeInTheDocument()
+    expect(screen.getByText('Next cycle: 3 Dec, 17:00 PKT · every 3 h')).toBeInTheDocument()
+  })
+
+  it('says when scheduling is off and nothing has run', () => {
+    render(
+      <ScheduleSummary
+        schedule={{
+          data: { interval_minutes: 0, next_run_at: null, last_run: null },
+          isPending: false,
+          isError: false,
+        }}
+      />,
+    )
+
+    expect(screen.getByText('Last cycle: none yet')).toBeInTheDocument()
+    expect(screen.getByText('Scheduling is off')).toBeInTheDocument()
+  })
+
+  it('has loading and error states', () => {
+    const { rerender } = render(
+      <ScheduleSummary schedule={{ data: undefined, isPending: true, isError: false }} />,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Loading schedule…')
+
+    rerender(<ScheduleSummary schedule={{ data: undefined, isPending: false, isError: true }} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('The schedule could not be loaded.')
   })
 })
 

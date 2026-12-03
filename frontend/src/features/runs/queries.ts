@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 
-import { api, type Run, type RunEvent } from '../../api/client'
+import { api, type Run, type RunEvent, type Schedule } from '../../api/client'
 
 /** Monitoring cycles, newest first. */
 export function useRuns() {
@@ -14,6 +14,19 @@ export function useRuns() {
     },
     // Often enough that a cycle started elsewhere shows up while it is running
     refetchInterval: 5 * 1000,
+  })
+}
+
+/** When cycles run unattended, and the latest run. */
+export function useSchedule() {
+  return useQuery({
+    queryKey: ['schedule'],
+    queryFn: async (): Promise<Schedule> => {
+      const { data, error } = await api.GET('/api/schedule')
+      if (error) throw new Error('The schedule could not be loaded.')
+      return data
+    },
+    refetchInterval: 30 * 1000,
   })
 }
 

@@ -13,6 +13,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.air_quality.service import ingest_all_air_quality
@@ -50,6 +51,11 @@ from ews.sources.open_meteo_air_quality import OpenMeteoAirQualityClient
 from ews.sources.open_meteo_air_quality import parse_daily as parse_air_quality_daily
 
 logger = logging.getLogger(__name__)
+
+
+class CycleAlreadyRunningError(Exception):
+    """Another cycle is in progress; only one may run at a time."""
+
 
 SIGNAL_METRIC_FIELDS = {
     "metric",
@@ -109,10 +115,17 @@ async def run_cycle(
 
     Returns:
         The finished run, succeeded or failed
+
+    Raises:
+        CycleAlreadyRunningError: Another cycle is in progress; nothing is recorded
     """
     run = Run(trigger=trigger, status="running", started_at=dt.datetime.now(dt.UTC))
     session.add(run)
-    await session.commit()
+    try:
+        await session.commit()
+    except IntegrityError as error:
+        await session.rollback()
+        raise CycleAlreadyRunningError from error
     run_id = run.id
     recorder = events.for_run(run_id)
     cycle = _Cycle(
@@ -128,17 +141,36 @@ async def run_cycle(
 
     with bound_run_id(run_id):
         await recorder.emit("run_started", trigger=trigger)
+        deadline = asyncio.timeout(settings.cycle_timeout_minutes * 60)
         try:
             graph = cycle.graph(checkpointer or InMemorySaver())
-            state = cast(
-                CycleState,
-                await graph.ainvoke({}, {"configurable": {"thread_id": str(run_id)}}),
-            )
+            async with deadline:
+                state = cast(
+                    CycleState,
+                    await graph.ainvoke(
+                        {}, {"configurable": {"thread_id": str(run_id)}}
+                    ),
+                )
         except SourceError as error:
             await session.rollback()
             logger.exception("Run failed")
             await recorder.emit("error", message=str(error))
             return await _finish(session, recorder, run_id, "failed", error=str(error))
+        except Exception as error:
+            await session.rollback()
+            # Only the cycle's own deadline counts; an inner timeout is a bug
+            if isinstance(error, TimeoutError) and deadline.expired():
+                message = f"timed out after {settings.cycle_timeout_minutes:g} minutes"
+                logger.error("Run %s", message)
+                await recorder.emit("error", message=message)
+                return await _finish(session, recorder, run_id, "failed", error=message)
+            # A bug, not an outage: record it so the run does not stay running
+            # and block every later cycle, then let it surface
+            logger.exception("Run failed unexpectedly")
+            message = f"{type(error).__name__}: {error}"
+            await recorder.emit("error", message=message)
+            await _finish(session, recorder, run_id, "failed", error=message)
+            raise
 
         return await _finish(
             session,
@@ -637,4 +669,7 @@ async def _run_against_configured_database() -> None:
 
 if __name__ == "__main__":
     configure_logging(get_settings().log_level)
-    asyncio.run(_run_against_configured_database())
+    try:
+        asyncio.run(_run_against_configured_database())
+    except CycleAlreadyRunningError:
+        raise SystemExit("Another cycle is running; try again when it ends.") from None

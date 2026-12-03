@@ -1,6 +1,6 @@
-import type { District, Run } from '../../api/client'
+import type { District, Run, Schedule } from '../../api/client'
 import { RunTimeline } from './RunTimeline'
-import { useRunEvents, useRuns } from './queries'
+import { useRunEvents, useRuns, useSchedule } from './queries'
 import { RUN_STATUS_LABELS, runDuration } from './runs'
 
 const STARTED = new Intl.DateTimeFormat('en-GB', {
@@ -9,6 +9,58 @@ const STARTED = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit',
   minute: '2-digit',
 })
+
+// Operators read times in Pakistan Standard Time, whatever the browser's zone
+const PKT = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'Asia/Karachi',
+})
+
+const pkt = (iso: string) => `${PKT.format(new Date(iso))} PKT`
+
+const every = (minutes: number) =>
+  minutes % 60 === 0 ? `every ${minutes / 60} h` : `every ${minutes} min`
+
+type ScheduleProps = {
+  schedule: { data: Schedule | undefined; isPending: boolean; isError: boolean }
+}
+
+/** The latest cycle and when the next scheduled one starts. */
+export function ScheduleSummary({ schedule }: ScheduleProps) {
+  if (schedule.isPending) {
+    return (
+      <p role="status" className="text-sm text-ink/70">
+        Loading schedule…
+      </p>
+    )
+  }
+  if (schedule.isError || !schedule.data) {
+    return (
+      <p role="alert" className="text-sm text-ink">
+        The schedule could not be loaded.
+      </p>
+    )
+  }
+  const { last_run, next_run_at, interval_minutes } = schedule.data
+  return (
+    <div className="space-y-0.5 font-mono text-[0.6875rem] text-ink/70">
+      <p>
+        {last_run
+          ? `Last cycle: ${RUN_STATUS_LABELS[last_run.status]} · ${pkt(last_run.started_at)}`
+          : 'Last cycle: none yet'}
+      </p>
+      <p>
+        {next_run_at
+          ? `Next cycle: ${pkt(next_run_at)} · ${every(interval_minutes)}`
+          : 'Scheduling is off'}
+      </p>
+    </div>
+  )
+}
 
 function RunSummary({ run }: { run: Run }) {
   const duration = runDuration(run)
@@ -75,6 +127,7 @@ type Props = {
 /** Monitoring cycles and, for the selected one, a timeline of what it did. */
 export function RunsPanel({ districts, selectedRunId, onSelect, onClose }: Props) {
   const runs = useRuns()
+  const schedule = useSchedule()
   const districtNames = new Map(districts.map((district) => [district.id, district.name_en]))
   // With nothing chosen, follow the newest run
   const shownRunId = selectedRunId ?? runs.data?.[0]?.id ?? null
@@ -96,6 +149,10 @@ export function RunsPanel({ districts, selectedRunId, onSelect, onClose }: Props
             <path d="M2 2l12 12M14 2L2 14" stroke="currentColor" strokeWidth="1.75" fill="none" />
           </svg>
         </button>
+      </div>
+
+      <div className="mt-3 border-t border-line/30 pt-3">
+        <ScheduleSummary schedule={schedule} />
       </div>
 
       <div className="mt-3 max-h-44 overflow-y-auto border-t border-line/30 pt-3">
