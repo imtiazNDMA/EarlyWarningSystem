@@ -23,6 +23,21 @@ async function signIn(username = 'amina', password = 'a long password') {
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 }
 
+describe('AccountMenu for an admin', () => {
+  it('links to monitoring, which a reviewer does not see', async () => {
+    fakeApi({
+      'GET /api/auth/me': { status: 200, body: { ...REVIEWER, role: 'admin' } },
+      'GET /api/review/queue': { status: 200, body: [] },
+    })
+    renderWithQuery(<AccountMenu />)
+
+    expect(await screen.findByRole('link', { name: 'Monitoring' })).toHaveAttribute(
+      'href',
+      '/monitoring',
+    )
+  })
+})
+
 describe('SignInForm', () => {
   it('signs in and reports it', async () => {
     const calls = fakeApi({ 'POST /api/auth/login': { status: 200, body: REVIEWER } })
@@ -76,6 +91,7 @@ describe('AccountMenu', () => {
     const link = await screen.findByRole('link', { name: 'Review queue (2)' })
     expect(link).toHaveAttribute('href', '#/review')
     expect(screen.getByText('amina')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Monitoring' })).not.toBeInTheDocument()
   })
 
   it('shows no review link to a viewer', async () => {

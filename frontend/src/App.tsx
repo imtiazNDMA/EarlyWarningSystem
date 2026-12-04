@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
 
 import type { Alert, District } from './api/client'
 import { AirQualityLegend } from './features/air-quality/AirQualityLegend'
@@ -82,10 +82,7 @@ function MapPage() {
     (district) => district.feature_id === selectedFeatureId,
   )
 
-  const byDistrict = useMemo(
-    () => alertsByDistrict(activeAlerts.data ?? []),
-    [activeAlerts.data],
-  )
+  const byDistrict = useMemo(() => alertsByDistrict(activeAlerts.data ?? []), [activeAlerts.data])
   // Each map layer marks its own kind of alert: weather as fill, air quality as outline
   const weather = useMemo(
     () => alertsByDistrict(weatherAlerts(activeAlerts.data ?? [])),
@@ -95,7 +92,10 @@ function MapPage() {
     () => alertsByDistrict(airQualityAlerts(activeAlerts.data ?? [])),
     [activeAlerts.data],
   )
-  const weatherMarks = useMemo(() => mapMarks(districts.data ?? [], weather), [districts.data, weather])
+  const weatherMarks = useMemo(
+    () => mapMarks(districts.data ?? [], weather),
+    [districts.data, weather],
+  )
   const airMarks = useMemo(() => mapMarks(districts.data ?? [], air), [districts.data, air])
   const airQualityByDistrict = useMemo(
     () => new Map((airQuality.data ?? []).map((value) => [value.district_id, value])),
@@ -149,93 +149,97 @@ function MapPage() {
       )}
 
       <div className="pointer-events-none absolute top-3 bottom-16 left-0 z-10 flex w-full max-w-[32rem] flex-col gap-4 md:bottom-9">
-      <header className="plate pointer-events-auto mx-4 min-h-0 overflow-y-auto overscroll-contain">
-        <p className="type-label text-signal">Pakistan</p>
-        <h1 className="type-display mt-2 text-3xl leading-tight text-ink">Early Warning System</h1>
-        <div
-          className="mt-5 grid grid-cols-2 gap-2 rounded-sm border border-line/40 p-1.5"
-          role="group"
-          aria-label="Map layer"
-        >
-          {(['alerts', 'pm2_5'] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={mapLayer === value}
-              onClick={() => setMapLayer(value)}
-              className={`min-h-12 min-w-0 rounded-[3px] px-3 py-2 text-base leading-tight font-semibold [overflow-wrap:anywhere] ${mapLayer === value ? 'bg-ink text-panel' : 'text-ink hover:bg-wash'}`}
-            >
-              {value === 'alerts' ? 'Weather alerts' : 'Air quality'}
-            </button>
-          ))}
-        </div>
-        {mapLayer === 'alerts' && (
-          <div className="mt-4">
-            <DayStrip days={days} selected={day} onSelect={setDay} />
+        <header className="plate pointer-events-auto mx-4 min-h-0 overflow-y-auto overscroll-contain">
+          <p className="type-label text-signal">Pakistan</p>
+          <h1 className="type-display mt-2 text-3xl leading-tight text-ink">
+            Early Warning System
+          </h1>
+          <div
+            className="mt-5 grid grid-cols-2 gap-2 rounded-sm border border-line/40 p-1.5"
+            role="group"
+            aria-label="Map layer"
+          >
+            {(['alerts', 'pm2_5'] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={mapLayer === value}
+                onClick={() => setMapLayer(value)}
+                className={`min-h-12 min-w-0 rounded-[3px] px-3 py-2 text-base leading-tight font-semibold [overflow-wrap:anywhere] ${mapLayer === value ? 'bg-ink text-panel' : 'text-ink hover:bg-wash'}`}
+              >
+                {value === 'alerts' ? 'Weather alerts' : 'Air quality'}
+              </button>
+            ))}
           </div>
-        )}
-        {districts.data && (
-          <div className="mt-4">
-            <DistrictPicker
+          {mapLayer === 'alerts' && (
+            <div className="mt-4">
+              <DayStrip days={days} selected={day} onSelect={setDay} />
+            </div>
+          )}
+          {districts.data && (
+            <div className="mt-4">
+              <DistrictPicker
+                districts={districts.data}
+                selectedFeatureId={selectedFeatureId}
+                onSelect={selectFromList}
+              />
+            </div>
+          )}
+          {mapLayer === 'alerts' && activeAlerts.data && (
+            <div className="mt-4">
+              <AlertLegend alertCount={alertCount(weather)} districtCount={weather.size} />
+            </div>
+          )}
+          {mapLayer === 'pm2_5' && (
+            <div className="mt-4">
+              <AirQualityLegend alertCount={alertCount(air)} districtCount={air.size} />
+            </div>
+          )}
+          {mapLayer === 'pm2_5' && airQuality.isError && (
+            <div className="mt-4 border-t border-line/30 pt-3" role="alert">
+              <p className="text-sm text-ink/70">Air-quality data could not be loaded.</p>
+              <button
+                type="button"
+                onClick={() => airQuality.refetch()}
+                className="mt-2 rounded-sm bg-signal px-3 py-1.5 text-xs font-semibold text-white hover:bg-ink"
+              >
+                Load air quality again
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            aria-pressed={runsOpen}
+            onClick={() => setRunsOpen((open) => !open)}
+            className="mt-4 min-h-12 w-full rounded-sm border border-line/40 px-4 py-2.5 text-base font-semibold text-ink hover:bg-wash"
+          >
+            Monitoring runs
+          </button>
+          <AccountMenu />
+          {districts.isError && (
+            <p className="mt-4 text-sm text-ink/70">
+              The district list could not be loaded. You can still select districts on the map.
+            </p>
+          )}
+        </header>
+
+        {alertHistory.data && districts.data && (
+          <div className="pointer-events-auto mt-auto hidden shrink-0 self-start md:block">
+            <AlertFeed
+              title={mapLayer === 'alerts' ? 'Weather alert history' : 'Air-quality alert history'}
+              alerts={(mapLayer === 'alerts' ? weatherAlerts : airQualityAlerts)(alertHistory.data)}
               districts={districts.data}
-              selectedFeatureId={selectedFeatureId}
               onSelect={selectFromList}
             />
           </div>
         )}
-        {mapLayer === 'alerts' && activeAlerts.data && (
-          <div className="mt-4">
-            <AlertLegend alertCount={alertCount(weather)} districtCount={weather.size} />
-          </div>
-        )}
-        {mapLayer === 'pm2_5' && (
-          <div className="mt-4">
-            <AirQualityLegend alertCount={alertCount(air)} districtCount={air.size} />
-          </div>
-        )}
-        {mapLayer === 'pm2_5' && airQuality.isError && (
-          <div className="mt-4 border-t border-line/30 pt-3" role="alert">
-            <p className="text-sm text-ink/70">Air-quality data could not be loaded.</p>
-            <button
-              type="button"
-              onClick={() => airQuality.refetch()}
-              className="mt-2 rounded-sm bg-signal px-3 py-1.5 text-xs font-semibold text-white hover:bg-ink"
-            >
-              Load air quality again
-            </button>
-          </div>
-        )}
-        <button
-          type="button"
-          aria-pressed={runsOpen}
-          onClick={() => setRunsOpen((open) => !open)}
-          className="mt-4 min-h-12 w-full rounded-sm border border-line/40 px-4 py-2.5 text-base font-semibold text-ink hover:bg-wash"
-        >
-          Monitoring runs
-        </button>
-        <AccountMenu />
-        {districts.isError && (
-          <p className="mt-4 text-sm text-ink/70">
-            The district list could not be loaded. You can still select districts on
-            the map.
-          </p>
-        )}
-      </header>
-
-      {alertHistory.data && districts.data && (
-        <div className="pointer-events-auto mt-auto hidden shrink-0 self-start md:block">
-          <AlertFeed
-            title={mapLayer === 'alerts' ? 'Weather alert history' : 'Air-quality alert history'}
-            alerts={(mapLayer === 'alerts' ? weatherAlerts : airQualityAlerts)(alertHistory.data)}
-            districts={districts.data}
-            onSelect={selectFromList}
-          />
-        </div>
-      )}
       </div>
 
       {(activeAlerts.isError || alertHistory.isError) && (
-        <div className="plate absolute bottom-9 left-3 z-10 w-[min(20rem,calc(100%-1.5rem))]" role="alert">
+        <div
+          className="plate absolute bottom-9 left-3 z-10 w-[min(20rem,calc(100%-1.5rem))]"
+          role="alert"
+        >
           <p className="text-sm text-ink">Alert information could not be loaded.</p>
           <button
             type="button"
@@ -259,7 +263,9 @@ function MapPage() {
       {boundaries.isError && (
         <div className="absolute inset-0 grid place-items-center p-6" role="alert">
           <div className="plate max-w-sm">
-            <h2 className="type-display text-lg text-ink">District boundaries could not be loaded</h2>
+            <h2 className="type-display text-lg text-ink">
+              District boundaries could not be loaded
+            </h2>
             <p className="mt-2 text-sm text-ink/70">
               Check that the API is running, then load them again.
             </p>
@@ -318,7 +324,19 @@ function MapPage() {
   )
 }
 
-/** The public map, or the reviewers' queue at #/review. */
+// Staff only, so it loads apart from the map's bundle
+const MonitoringPage = lazy(() =>
+  import('./features/monitoring/MonitoringPage').then((m) => ({ default: m.MonitoringPage })),
+)
+
+/** The public map, the reviewers' queue at #/review, or staff monitoring at /monitoring. */
 export default function App() {
-  return usePage() === 'review' ? <ReviewPage /> : <MapPage />
+  const page = usePage()
+  if (page === 'monitoring')
+    return (
+      <Suspense fallback={null}>
+        <MonitoringPage />
+      </Suspense>
+    )
+  return page === 'review' ? <ReviewPage /> : <MapPage />
 }

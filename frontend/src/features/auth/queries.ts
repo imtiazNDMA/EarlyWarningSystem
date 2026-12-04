@@ -9,6 +9,9 @@ const ME = ['auth', 'me'] as const
 export const canReview = (user: User | null | undefined) =>
   user?.role === 'reviewer' || user?.role === 'admin'
 
+/** Monitoring is for admins only. */
+export const canMonitor = (user: User | null | undefined) => user?.role === 'admin'
+
 /** The signed-in user, or null when nobody is signed in. */
 export function useMe() {
   return useQuery({
