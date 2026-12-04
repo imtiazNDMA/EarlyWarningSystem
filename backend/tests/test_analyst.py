@@ -19,6 +19,7 @@ from tests.conftest import (
     RECORDED_FORECAST,
     Model,
     Upstream,
+    approve_drafts,
     llm_gateway_answering,
     model_turn,
     tool_call,
@@ -45,8 +46,10 @@ def submit(**overrides: Any) -> dict[str, Any]:
 
 
 async def run(client: AsyncClient) -> dict[str, Any]:
+    """Run a cycle, then have a reviewer approve every draft it wrote."""
     response = await client.post("/api/runs", headers=ADMIN)
     assert response.status_code == 201
+    await approve_drafts(client)
     body: dict[str, Any] = response.json()
     return body
 

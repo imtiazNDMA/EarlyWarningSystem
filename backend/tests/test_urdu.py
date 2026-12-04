@@ -7,7 +7,7 @@ import httpx
 from fastapi import FastAPI
 from httpx import AsyncClient
 
-from tests.conftest import Model, Upstream, draft_turn, urdu_turn
+from tests.conftest import Model, Upstream, draft_turn, drafts, urdu_turn
 from tests.test_analyst import (
     analysed_run,
     events_named,
@@ -199,8 +199,7 @@ class TestWhenUrduIsNotWritten:
 
         await analysed_run(client, upstream, model, submit())
 
-        (alert,) = await lahore_alerts(client)
-        assert alert["status"] == "held"
+        (alert,) = await drafts(client, "held")
         assert alert["headline_ur"] is None
         assert model.urdu_requests == []
 

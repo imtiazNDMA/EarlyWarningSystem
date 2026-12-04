@@ -219,7 +219,11 @@ class TestUserAdmin:
 
         assert created.status_code == 201
         assert created.json()["role"] == "reviewer"
-        assert [u["username"] for u in listed.json()] == ["ivan", "root"]
+        assert [u["username"] for u in listed.json()] == [
+            "ivan",
+            "root",
+            "test-reviewer",
+        ]
         assert await actions(db_session, "ivan") == ["user_created"]
 
     async def test_rejects_a_taken_username(
@@ -336,6 +340,7 @@ REQUIRED_ROLE: dict[tuple[str, str], Role | None] = {
     ("POST", "/api/runs"): "admin",
     ("POST", "/api/users"): "admin",
     ("PATCH", "/api/users/{user_id}"): "admin",
+    ("POST", "/api/review/alerts/{alert_id}/transitions"): "reviewer",
 }
 RANKS: list[Role] = ["viewer", "reviewer", "admin"]
 
@@ -364,7 +369,7 @@ class TestRouteRoles:
         path: str,
         role: Role,
     ) -> None:
-        url = path.replace("{user_id}", "1")
+        url = path.replace("{user_id}", "1").replace("{alert_id}", "1")
 
         anonymous = await client.request(method, url, json={})
         assert anonymous.status_code == 401

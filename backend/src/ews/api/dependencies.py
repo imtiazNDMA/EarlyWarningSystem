@@ -104,8 +104,11 @@ def require_admin(
     user: SignedInUserDep,
     x_admin_token: Annotated[str | None, Header()] = None,
 ) -> None:
-    """Admit a signed-in admin, or a machine carrying the admin token."""
-    if user is not None and user.role == "admin":
+    """Admit a machine carrying the admin token, or a signed-in admin."""
+    token_ok = bool(settings.admin_token) and secrets.compare_digest(
+        (x_admin_token or "").encode(), (settings.admin_token or "").encode()
+    )
+    if token_ok or (user is not None and user.role == "admin"):
         return
     if user is not None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "The admin role is required.")
@@ -114,12 +117,10 @@ def require_admin(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Admin actions are disabled: no admin token is configured.",
         )
-    supplied = (x_admin_token or "").encode()
-    if not secrets.compare_digest(supplied, settings.admin_token.encode()):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Sign in as an admin, or send a valid admin token.",
-        )
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Sign in as an admin, or send a valid admin token.",
+    )
 
 
 ForecastClientDep = Annotated[OpenMeteoForecastClient, Depends(get_forecast_client)]

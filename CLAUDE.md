@@ -119,6 +119,13 @@ npm run generate:api
 - Alerts are append-only. Lifecycle changes end old records and create replacements;
   historical records are never overwritten or deleted. A held alert replaces nothing
   and leaves the current one active.
+- Cycles write new alerts as `pending_review` drafts; only a reviewer's approval
+  (`ews.alerts.review.decide_draft`) makes one `active`, superseding what was active
+  for its district and hazard (ADR 0003). Cancel and expiry stay automatic. Decisions
+  are append-only `alert_reviews` rows. Public `/api/alerts` routes show approved
+  alerts only; reviewers use `/api/review`. A revision request's note goes to the
+  drafter in the next cycle. Tests that need published alerts call
+  `approve_drafts(client)` from `tests/conftest.py`.
 - District source inputs live in `backend/data/source/`. Run
   `uv run python -m ews.districts.build` after changing them; generated registry files
   and the mismatch report must remain current.

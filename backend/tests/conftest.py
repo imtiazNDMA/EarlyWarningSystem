@@ -2,6 +2,7 @@
 
 import asyncio
 import copy
+import datetime as dt
 import itertools
 import json
 import os
@@ -28,6 +29,8 @@ from ews.api.dependencies import (
     get_session,
     get_session_factory,
 )
+from ews.auth.models import User
+from ews.auth.service import hash_password
 from ews.core.db import create_engine
 from ews.core.settings import Settings
 from ews.cycles.events import SessionFactory
@@ -309,14 +312,63 @@ def model() -> Model:
     return Model()
 
 
+# Every test app has this reviewer, so tests can approve drafts as a person would
+REVIEWER = "test-reviewer"
+REVIEWER_PASSWORD = "reviewer password"  # noqa: S105 - test credential
+# Hashed once: Argon2id is slow by design
+_REVIEWER_HASH = hash_password(REVIEWER_PASSWORD)
+
+
+async def approve_drafts(client: AsyncClient) -> None:
+    """Sign in as the test reviewer, approve every draft awaiting review, and
+    sign out again."""
+    signed_in = await client.post(
+        "/api/auth/login",
+        json={"username": REVIEWER, "password": REVIEWER_PASSWORD},
+    )
+    assert signed_in.status_code == 200
+    queue = await client.get("/api/review/queue", params={"limit": 500})
+    for draft in queue.json():
+        approved = await client.post(
+            f"/api/review/alerts/{draft['id']}/transitions",
+            json={"action": "approve"},
+        )
+        assert approved.status_code == 200, approved.text
+    await client.post("/api/auth/logout")
+
+
+async def drafts(client: AsyncClient, status: str) -> list[dict[str, Any]]:
+    """The drafts in one review state, oldest first, as the test reviewer sees them."""
+    signed_in = await client.post(
+        "/api/auth/login",
+        json={"username": REVIEWER, "password": REVIEWER_PASSWORD},
+    )
+    assert signed_in.status_code == 200
+    response = await client.get("/api/review/queue", params={"status": status})
+    await client.post("/api/auth/logout")
+    assert response.status_code == 200
+    found: list[dict[str, Any]] = response.json()
+    return found
+
+
 @pytest.fixture
-def app(
+async def app(
     database_url: str,
     db_session: AsyncSession,
     open_session: SessionFactory,
     model: Model,
 ) -> FastAPI:
     """Application wired to the test's rolled-back session."""
+    db_session.add(
+        User(
+            username=REVIEWER,
+            password_hash=_REVIEWER_HASH,
+            role="reviewer",
+            active=True,
+            created_at=dt.datetime.now(dt.UTC),
+        )
+    )
+    await db_session.commit()
     settings = Settings(
         environment="test",
         database_url=database_url,

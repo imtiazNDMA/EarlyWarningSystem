@@ -7,7 +7,7 @@ import httpx
 from fastapi import FastAPI
 from httpx import AsyncClient
 
-from tests.conftest import Model, Upstream, draft_turn
+from tests.conftest import Model, Upstream, draft_turn, drafts
 from tests.test_analyst import (
     analysed_run,
     events_named,
@@ -138,8 +138,7 @@ class TestHeldAlerts:
         finished = await drafted_run(client, upstream, model, INVENTED)
 
         assert len(model.draft_requests) == 3
-        (alert,) = await lahore_alerts(client)
-        assert alert["status"] == "held"
+        (alert,) = await drafts(client, "held")
         assert alert["held_reasons"] == ["The number 300 is not in the evidence."]
         assert alert["generated_by"] == "model"
         (held,) = await events_named(client, finished["id"], "alert_held")
@@ -151,13 +150,14 @@ class TestHeldAlerts:
         ]
         assert lifecycle[0]["actions"] == {"hold": 1}
 
-    async def test_a_held_alert_is_never_listed_as_active(
+    async def test_a_held_alert_is_never_public(
         self, client: AsyncClient, upstream: Upstream, model: Model
     ) -> None:
         await drafted_run(client, upstream, model, INVENTED)
 
-        assert await lahore_alerts(client, status="active") == []
-        assert len(await lahore_alerts(client, status="held")) == 1
+        assert await lahore_alerts(client) == []
+        assert await drafts(client, "pending_review") == []
+        assert len(await drafts(client, "held")) == 1
 
     async def test_the_revision_limit_is_configurable(
         self, app: FastAPI, client: AsyncClient, upstream: Upstream, model: Model
@@ -167,7 +167,7 @@ class TestHeldAlerts:
         await drafted_run(client, upstream, model, INVENTED)
 
         assert len(model.draft_requests) == 1
-        (alert,) = await lahore_alerts(client)
+        (alert,) = await drafts(client, "held")
         assert alert["status"] == "held"
 
     async def test_a_held_replacement_leaves_the_current_alert_active(
@@ -178,7 +178,8 @@ class TestHeldAlerts:
 
         await analysed_run(client, upstream, model, submit(severity="extreme"))
 
-        held, current = await lahore_alerts(client)
+        (current,) = await lahore_alerts(client)
+        (held,) = await drafts(client, "held")
         assert (current["status"], current["severity"]) == ("active", "severe")
         assert (held["status"], held["severity"]) == ("held", "extreme")
         assert held["supersedes_id"] is None
