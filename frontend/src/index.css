@@ -141,3 +141,13 @@
 @media (prefers-reduced-motion: reduce) {
   .wx * { animation: none !important; }
 }
+
+/* Hourly cloud ceiling: rain streaks and snowflakes falling from the cloud base */
+.cc-drop { stroke: #1f5a90; stroke-width: 1.6; stroke-linecap: round; animation: cc-fall 1s linear infinite; animation-delay: calc(var(--i) * -0.25s); }
+.cc-flake { fill: white; stroke: var(--color-signal); stroke-width: 0.7; animation: cc-snow 2.6s linear infinite; animation-delay: calc(var(--i) * -0.5s); }
+@keyframes cc-fall { from { transform: translateY(0); opacity: 1; } to { transform: translateY(70px); opacity: 0; } }
+@keyframes cc-snow { 0% { transform: translate(0, 0); opacity: 1; } 50% { transform: translate(3px, 40px); } 100% { transform: translate(-2px, 80px); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-drop, .cc-flake { animation: none !important; }
+}
