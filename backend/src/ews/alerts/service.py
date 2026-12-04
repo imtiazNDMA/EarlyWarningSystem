@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.alerts.lifecycle import (
@@ -221,9 +221,15 @@ async def apply_plan(
         # the new draft, since a held one replaces nothing
         pending = planned.pending
         withdrawn = PENDING_ENDED_STATUS.get(planned.pending_action)
-        if pending and withdrawn and (withdrawn != "superseded" or not held):
-            pending.status = withdrawn
-            pending.ended_at = now
+        replacing = planned.pending_action == Action.SUPERSEDE
+        if pending and withdrawn and not (replacing and held):
+            # Only while it still waits: a reviewer may have decided it mid-cycle
+            await session.execute(
+                update(Alert)
+                .where(Alert.id == pending.id, Alert.status == "pending_review")
+                .values(status=withdrawn, ended_at=now)
+                .execution_options(synchronize_session=False)
+            )
 
         if signal is None or not planned.needs_text:
             continue
