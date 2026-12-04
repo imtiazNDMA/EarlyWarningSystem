@@ -110,3 +110,6 @@ ruff_*.txt
 ruff_*.json
 # The Python rule for lib/ above must not hide frontend source
 !frontend/src/lib/
+
+# Brainstorm companion and plan-execution scratch
+.superpowers/
