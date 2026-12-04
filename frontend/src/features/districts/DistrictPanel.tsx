@@ -26,13 +26,16 @@ export function DistrictPanel({ boundary, district, onClose, children }: Props) 
 
   return (
     <aside
-      className="plate max-h-[60dvh] overflow-y-auto md:max-h-[calc(100dvh-1.5rem)]"
+      className="plate text-[15px] max-h-[60dvh] overflow-y-auto md:max-h-[calc(100dvh-1.5rem)]"
       aria-label="Selected district"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="type-label text-signal">{boundary.province}</p>
-          <h2 className="type-display mt-1 text-2xl leading-tight text-ink">
+          <h2
+            className="type-display mt-1 text-3xl leading-tight text-ink"
+            title={district ? formatDegreesMinutes(district.lat, district.lon) : undefined}
+          >
             {boundary.name_en}
           </h2>
         </div>
@@ -54,15 +57,7 @@ export function DistrictPanel({ boundary, district, onClose, children }: Props) 
       </div>
 
       {district ? (
-        <>
-          <dl className="mt-4 border-t border-line/30 pt-3">
-            <dt className="type-label text-ink/60">Forecast point</dt>
-            <dd className="mt-0.5 font-mono text-sm text-ink">
-              {formatDegreesMinutes(district.lat, district.lon)}
-            </dd>
-          </dl>
-          {children && <div className="mt-4 border-t border-line/30 pt-3">{children}</div>}
-        </>
+        children && <div className="mt-4 border-t border-line/30 pt-3">{children}</div>
       ) : (
         <p className="mt-4 border-t border-line/30 pt-3 text-sm text-ink/70">
           No forecasts or alerts are produced for this area.

@@ -36,9 +36,12 @@ describe('DistrictPanel', () => {
       <DistrictPanel boundary={lahoreBoundary} district={lahore} onClose={vi.fn()} />,
     )
 
-    expect(screen.getByRole('heading', { name: 'Lahore' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Lahore' })).toHaveAttribute(
+      'title',
+      '31°28′N 74°21′E',
+    )
     expect(screen.getByText('Punjab')).toBeInTheDocument()
-    expect(screen.getByText('31°28′N 74°21′E')).toBeInTheDocument()
+    expect(screen.queryByText('Forecast point')).not.toBeInTheDocument()
   })
 
   it('explains an area that has no district in the registry', () => {
