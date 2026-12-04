@@ -1,12 +1,15 @@
 """Request-scoped dependencies shared by the routers."""
 
+import datetime as dt
 import secrets
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, Request, status
+from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ews.auth.models import User
+from ews.auth.service import ROLE_RANK, Role, user_for_token
 from ews.core.settings import Settings
 from ews.cycles.events import RunEventLog, SessionFactory
 from ews.llm.gateway import LLMGateway
@@ -53,11 +56,59 @@ def get_llm_gateway(request: Request) -> LLMGateway:
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 
 
+SessionDep = Annotated[AsyncSession, Depends(get_session)]
+
+SESSION_COOKIE = "ews_session"
+
+
+def client_address(request: Request) -> str | None:
+    """The caller's address, as the proxy reported it."""
+    return request.client.host if request.client else None
+
+
+async def signed_in_user(
+    session: SessionDep,
+    settings: SettingsDep,
+    ews_session: Annotated[str | None, Cookie()] = None,
+) -> User | None:
+    """The user whose live session cookie came with the request, if any."""
+    if not ews_session:
+        return None
+    idle = dt.timedelta(minutes=settings.session_idle_minutes)
+    return await user_for_token(session, ews_session, idle)
+
+
+SignedInUserDep = Annotated[User | None, Depends(signed_in_user)]
+
+
+def require_role(role: Role) -> Callable[[User | None], User]:
+    """A dependency that admits signed-in users holding at least ``role``."""
+
+    def check(user: SignedInUserDep) -> User:
+        if user is None:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in first.")
+        if ROLE_RANK[user.role] < ROLE_RANK[role]:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, f"The {role} role is required."
+            )
+        return user
+
+    return check
+
+
+AdminDep = Annotated[User, Depends(require_role("admin"))]
+
+
 def require_admin(
     settings: SettingsDep,
+    user: SignedInUserDep,
     x_admin_token: Annotated[str | None, Header()] = None,
 ) -> None:
-    """Allow the request only if it carries the configured admin token."""
+    """Admit a signed-in admin, or a machine carrying the admin token."""
+    if user is not None and user.role == "admin":
+        return
+    if user is not None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "The admin role is required.")
     if not settings.admin_token:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -67,11 +118,10 @@ def require_admin(
     if not secrets.compare_digest(supplied, settings.admin_token.encode()):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="A valid admin token is required.",
+            detail="Sign in as an admin, or send a valid admin token.",
         )
 
 
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
 ForecastClientDep = Annotated[OpenMeteoForecastClient, Depends(get_forecast_client)]
 SessionFactoryDep = Annotated[SessionFactory, Depends(get_session_factory)]
 

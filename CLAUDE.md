@@ -57,6 +57,12 @@ npm run generate:api
 
 - Settings are `EWS_`-prefixed and defined in `ews.core.settings.Settings`. Defaults
   support local development; `EWS_ADMIN_TOKEN` enables HTTP cycle triggering.
+- `ews.auth` holds local accounts (ADR 0006): Argon2id passwords, server-side
+  sessions behind the HttpOnly `ews_session` cookie, and the append-only
+  `auth_events` audit (a trigger refuses updates and deletes). Guard a
+  state-changing route with `require_role(...)` and add it to `REQUIRED_ROLE` in
+  `tests/test_auth.py`, which fails for any unlisted one. Create the first admin
+  with `python -m ews.auth.create_user <name>`.
 - `ews.api.app.create_app(settings)` is the application factory. Engines are created
   in lifespan context; tests override the session dependency.
 - Tests create an isolated PostgreSQL database, apply every migration and roll back

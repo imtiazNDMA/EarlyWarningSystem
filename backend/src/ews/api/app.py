@@ -7,7 +7,15 @@ import httpx
 from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
 
-from ews.api.routers import air_quality, alerts, cycles, districts, forecasts, health
+from ews.api.routers import (
+    air_quality,
+    alerts,
+    auth,
+    cycles,
+    districts,
+    forecasts,
+    health,
+)
 from ews.core.db import create_engine, create_session_factory
 from ews.core.logging import configure_logging
 from ews.core.settings import Settings, get_settings
@@ -64,4 +72,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(air_quality.router, prefix="/api")
     app.include_router(cycles.router, prefix="/api")
     app.include_router(alerts.router, prefix="/api")
+    app.include_router(auth.router, prefix="/api")
     return app
