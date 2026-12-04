@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +10,11 @@ import httpx
 import pytest
 
 from ews.sources.errors import SourceError
-from ews.sources.open_meteo import OpenMeteoForecastClient
+from ews.sources.open_meteo import (
+    HOURLY_VARIABLES,
+    OpenMeteoForecastClient,
+    parse_hourly,
+)
 from ews.sources.transport import RetryPolicy
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -242,3 +246,80 @@ class TestRetries:
 
         assert len(requests) == 1
         assert waits.seconds == []
+
+
+def hourly_payload(**overrides: list[Any]) -> dict[str, Any]:
+    """One location's hourly payload: two hours, each variable a two-item list."""
+    hourly: dict[str, list[Any]] = {
+        "time": ["2026-12-04T00:00", "2026-12-04T01:00"],
+        "temperature_2m": [-2.1, -2.4],
+        "precipitation": [0.0, 0.2],
+        "snowfall": [0.0, 0.0],
+        "precipitation_probability": [5, 10],
+        "weather_code": [0, 53],
+        "cloud_cover": [0, 70],
+        "wind_speed_10m": [6.1, 7.0],
+        "wind_direction_10m": [200, 210],
+        "wind_gusts_10m": [12.0, 14.4],
+        "is_day": [0, 1],
+    }
+    hourly.update(overrides)
+    return {"latitude": 35.3, "longitude": 75.6, "hourly": hourly}
+
+
+class TestFetchHourly:
+    """Test cases for OpenMeteoForecastClient.fetch_hourly and parse_hourly"""
+
+    async def test_asks_for_the_ten_hourly_variables(self) -> None:
+        requests: list[httpx.Request] = []
+        client = client_answering(answer(200, hourly_payload()), requests)
+
+        await client.fetch_hourly(LAHORE, days=7)
+
+        params = requests[0].url.params
+        assert params["hourly"] == (
+            "temperature_2m,precipitation,snowfall,precipitation_probability,"
+            "weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,"
+            "wind_gusts_10m,is_day"
+        )
+        assert len(HOURLY_VARIABLES) == 10
+        assert params["timezone"] == "Asia/Karachi"
+        assert params["forecast_days"] == "7"
+        assert "daily" not in params
+
+    async def test_returns_the_payload(self) -> None:
+        client = client_answering(answer(200, hourly_payload()))
+
+        payload = await client.fetch_hourly(LAHORE, days=7)
+
+        assert payload == hourly_payload()
+
+    def test_parses_hours(self) -> None:
+        hours = parse_hourly(hourly_payload())
+
+        assert len(hours) == 2
+        assert hours[1].time == datetime(2026, 12, 4, 1)
+        assert hours[1].precipitation_mm == 0.2
+        assert hours[1].cloud_cover_pct == 70
+        assert hours[1].wind_direction_deg == 210
+        assert hours[0].is_day is False
+        assert hours[1].is_day is True
+
+    def test_missing_variable_is_a_source_error(self) -> None:
+        payload = hourly_payload()
+        del payload["hourly"]["cloud_cover"]
+
+        with pytest.raises(SourceError, match="cloud_cover"):
+            parse_hourly(payload)
+
+    def test_null_values_stay_none(self) -> None:
+        hours = parse_hourly(hourly_payload(temperature_2m=[None, 1.5]))
+
+        assert hours[0].temperature_c is None
+        assert hours[1].temperature_c == 1.5
+
+    async def test_bad_payload_is_a_source_error(self) -> None:
+        client = client_answering(answer(200, {"hourly": {"time": []}}))
+
+        with pytest.raises(SourceError):
+            await client.fetch_hourly(LAHORE, days=7)
