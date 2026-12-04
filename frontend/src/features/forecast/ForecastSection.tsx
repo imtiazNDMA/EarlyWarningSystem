@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { api, type Forecast, type Signal } from '../../api/client'
 import { ForecastView } from './ForecastView'
+import { HourlySection } from './HourlySection'
 
 function useForecast(districtId: string) {
   return useQuery({
@@ -55,12 +56,18 @@ export function ForecastSection({ districtId, selectedDay, onSelectDay, signals 
     )
   }
 
+  const { days } = forecast.data
+  // The same fallback the wheel uses: a day outside this forecast shows the first
+  const day = days.some((d) => d.date === selectedDay) ? selectedDay : days[0]?.date
+
   return (
     <ForecastView
       forecast={forecast.data}
       selectedDay={selectedDay}
       onSelectDay={onSelectDay}
       signals={signals}
-    />
+    >
+      {day && <HourlySection districtId={districtId} day={day} />}
+    </ForecastView>
   )
 }
