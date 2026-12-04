@@ -85,6 +85,21 @@ describe('WeatherIcon', () => {
     expect(icon?.getAttribute('aria-hidden')).toBe('true')
   })
 
+  // The icon's own kind class must not be a moving part's class, or the whole icon
+  // moves and the reduced-motion rule, which stops only the parts, misses it
+  it.each(kinds)('animates only the parts of %s, never the whole icon', (kind) => {
+    const { container } = render(
+      <svg>
+        <WeatherIcon kind={kind} size={30} />
+      </svg>,
+    )
+    const icon = container.querySelector('svg.wx')!
+    const parts = new Set(
+      Array.from(icon.querySelectorAll('[class]')).flatMap((e) => Array.from(e.classList)),
+    )
+    for (const name of Array.from(icon.classList)) expect(parts).not.toContain(name)
+  })
+
   it.each([
     ['rain', '.wx-drop', 3],
     ['snow', '.wx-flake', 3],
