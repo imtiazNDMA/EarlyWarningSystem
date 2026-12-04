@@ -126,6 +126,11 @@ npm run generate:api
   alerts only; reviewers use `/api/review`. A revision request's note goes to the
   drafter in the next cycle. Tests that need published alerts call
   `approve_drafts(client)` from `tests/conftest.py`.
+- A cycle compares a draft still awaiting review with the latest signal
+  (`decide_with_draft`): unchanged writes nothing, changed writes a new draft that
+  supersedes it, and one the signal no longer supports is cancelled or expired, so
+  the queue never holds an out-of-date draft. The review detail lists `changes`
+  from the live alert it would replace.
 - District source inputs live in `backend/data/source/`. Run
   `uv run python -m ews.districts.build` after changing them; generated registry files
   and the mismatch report must remain current.

@@ -2,15 +2,26 @@
 
 import copy
 from collections.abc import Callable
+from datetime import date
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.alerts.models import Alert
-from tests.conftest import ADMIN_TOKEN, RECORDED_FORECAST, Upstream, approve_drafts
+from ews.alerts.service import Screened, apply_plan, plan_lifecycle
+from tests.conftest import (
+    ADMIN_TOKEN,
+    RECORDED_FORECAST,
+    REVIEWER,
+    REVIEWER_PASSWORD,
+    Upstream,
+    approve_drafts,
+    drafts,
+)
 
 ADMIN = {"X-Admin-Token": ADMIN_TOKEN}
 LAHORE_LAT = "31.461437162052533"
@@ -180,6 +191,109 @@ class TestAlertLifecycle:
         (alert,) = await alerts(client)
 
         assert alert["status"] == "active"
+
+
+async def run_unreviewed(
+    client: AsyncClient, upstream: Upstream, answer: Answer | None
+) -> None:
+    """Run a cycle and leave its drafts waiting for review."""
+    upstream.payload_for = answer
+    response = await client.post("/api/runs", headers=ADMIN)
+    assert response.json()["status"] == "succeeded"
+
+
+class TestDraftsAwaitingReview:
+    """Test cases for cycles that run while a draft waits for review"""
+
+    async def test_an_unchanged_signal_adds_no_second_draft(
+        self, client: AsyncClient, upstream: Upstream
+    ) -> None:
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, SEVERE_RAIN))
+        (first,) = await drafts(client, "pending_review")
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, SEVERE_RAIN))
+
+        (still,) = await drafts(client, "pending_review")
+
+        assert still["id"] == first["id"]
+
+    async def test_a_changed_signal_replaces_the_waiting_draft(
+        self, client: AsyncClient, upstream: Upstream
+    ) -> None:
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, SEVERE_RAIN))
+        (older,) = await drafts(client, "pending_review")
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, EXTREME_RAIN))
+
+        (newer,) = await drafts(client, "pending_review")
+
+        assert newer["severity"] == "extreme"
+        assert newer["id"] != older["id"]
+        await client.post(
+            "/api/auth/login",
+            json={"username": REVIEWER, "password": REVIEWER_PASSWORD},
+        )
+        replaced = await client.get(f"/api/review/alerts/{older['id']}")
+        assert replaced.json()["status"] == "superseded"
+        approve = await client.post(
+            f"/api/review/alerts/{older['id']}/transitions",
+            json={"action": "approve"},
+        )
+        assert approve.status_code == 409
+
+    async def test_a_draft_whose_signal_ends_leaves_the_queue(
+        self, client: AsyncClient, upstream: Upstream
+    ) -> None:
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, SEVERE_RAIN))
+        await run_unreviewed(client, upstream, None)
+
+        assert await drafts(client, "pending_review") == []
+        assert await alerts(client) == []
+
+    async def test_a_draft_approved_mid_cycle_stays_approved(
+        self, client: AsyncClient, upstream: Upstream, db_session: AsyncSession
+    ) -> None:
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, SEVERE_RAIN))
+        (draft,) = await drafts(client, "pending_review")
+        # The next cycle plans while the draft waits: the rain has gone
+        calm = Screened(
+            district_id="lahore",
+            snapshot_id=1,
+            days=[SimpleNamespace(date=date(2026, 10, 8))],
+            signals=[],
+            assessed_hazards=frozenset({draft["hazard"]}),
+        )
+        plan = await plan_lifecycle(db_session, [calm])
+        # A reviewer approves it before the cycle writes, in a transaction of their own
+        await db_session.execute(
+            text("UPDATE alerts SET status = 'active' WHERE id = :id"),
+            {"id": draft["id"]},
+        )
+
+        await apply_plan(db_session, run_id=0, plan=plan)
+
+        status = await db_session.scalar(
+            text("SELECT status FROM alerts WHERE id = :id"), {"id": draft["id"]}
+        )
+        assert status == "active"
+
+    async def test_older_duplicate_drafts_are_retired(
+        self, client: AsyncClient, upstream: Upstream, db_session: AsyncSession
+    ) -> None:
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, SEVERE_RAIN))
+        (draft,) = await drafts(client, "pending_review")
+        # A duplicate left behind by cycles that ran before drafts were compared
+        original = await db_session.get(Alert, draft["id"])
+        assert original is not None
+        columns = {
+            c.key: getattr(original, c.key)
+            for c in Alert.__table__.columns
+            if c.key != "id"
+        }
+        db_session.add(Alert(**columns))
+        await db_session.flush()
+
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, SEVERE_RAIN))
+
+        assert len(await drafts(client, "pending_review")) == 1
 
 
 class TestListAlerts:

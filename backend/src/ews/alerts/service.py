@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.alerts.lifecycle import (
@@ -15,7 +15,7 @@ from ews.alerts.lifecycle import (
     Certainty,
     Urgency,
     certainty,
-    decide,
+    decide_with_draft,
     urgency,
 )
 from ews.alerts.models import Alert, AlertReview
@@ -25,6 +25,13 @@ from ews.screening.rules import DailyValue, Signal
 
 # A superseded alert is ended when a reviewer approves its replacement
 ENDED_STATUS = {
+    Action.CANCEL: "cancelled",
+    Action.EXPIRE: "expired",
+}
+
+# What becomes of a draft still awaiting review that no longer fits the signal
+PENDING_ENDED_STATUS = {
+    Action.SUPERSEDE: "superseded",
     Action.CANCEL: "cancelled",
     Action.EXPIRE: "expired",
 }
@@ -77,6 +84,12 @@ class Planned:
     signal: Signal | None
     # First day of the forecast the decision was made against
     today: dt.date
+    # A draft still waiting for review, and what happens to it
+    pending: Alert | None = None
+    pending_action: Action = Action.NONE
+    # Older drafts still waiting for the same district and hazard; retired as
+    # duplicates of the newest
+    older_drafts: tuple[Alert, ...] = ()
 
     @property
     def key(self) -> tuple[str, str]:
@@ -113,10 +126,22 @@ async def plan_lifecycle(
     matching alert alone, supersede one whose severity or window changed, and
     cancel or expire one whose signal has gone.
     """
-    active_alerts = (
-        await session.scalars(select(Alert).where(Alert.status == "active"))
+    current = (
+        await session.scalars(
+            select(Alert)
+            .where(Alert.status.in_(("active", "pending_review")))
+            .order_by(Alert.id)
+        )
     ).all()
-    active_by_key = {(a.district_id, a.hazard): a for a in active_alerts}
+    active_by_key = {
+        (a.district_id, a.hazard): a for a in current if a.status == "active"
+    }
+    # The newest draft awaiting review wins where several are waiting
+    waiting: dict[tuple[str, str], list[Alert]] = {}
+    for alert in current:
+        if alert.status == "pending_review":
+            waiting.setdefault((alert.district_id, alert.hazard), []).append(alert)
+    pending_by_key = {key: drafts[-1] for key, drafts in waiting.items()}
     plan: list[Planned] = []
 
     for screened in screenings:
@@ -128,23 +153,39 @@ async def plan_lifecycle(
         signals = {signal.hazard: signal for signal in screened.signals}
         hazards = set(signals) | {
             hazard
-            for district_id, hazard in active_by_key
+            for district_id, hazard in active_by_key.keys() | pending_by_key.keys()
             if district_id == screened.district_id
             and hazard in screened.assessed_hazards
         }
 
         for hazard in sorted(hazards):
             existing = active_by_key.get((screened.district_id, hazard))
+            pending = pending_by_key.get((screened.district_id, hazard))
             signal = signals.get(hazard)
-            action = decide(
-                ActiveAlert(existing.severity, existing.onset, existing.expires)
-                if existing
-                else None,
-                signal,
-                today,
+            decision = decide_with_draft(
+                _window(existing), _window(pending), signal, today
             )
-            plan.append(Planned(screened, hazard, action, existing, signal, today))
+            plan.append(
+                Planned(
+                    screened=screened,
+                    hazard=hazard,
+                    action=decision.alert,
+                    existing=existing,
+                    signal=signal,
+                    today=today,
+                    pending=pending,
+                    pending_action=decision.draft,
+                    older_drafts=tuple(
+                        waiting.get((screened.district_id, hazard), [])[:-1]
+                    ),
+                )
+            )
     return plan
+
+
+def _window(alert: Alert | None) -> ActiveAlert | None:
+    """The parts of an alert the lifecycle decision compares."""
+    return ActiveAlert(alert.severity, alert.onset, alert.expires) if alert else None
 
 
 async def apply_plan(
@@ -183,6 +224,23 @@ async def apply_plan(
         if existing and planned.action in ENDED_STATUS and not held:
             existing.status = ENDED_STATUS[planned.action]
             existing.ended_at = now
+
+        # An out-of-date draft leaves the queue; one being replaced waits for
+        # the new draft, since a held one replaces nothing
+        pending = planned.pending
+        withdrawn = PENDING_ENDED_STATUS.get(planned.pending_action)
+        replacing = planned.pending_action == Action.SUPERSEDE
+        ending = {draft.id: "superseded" for draft in planned.older_drafts}
+        if pending and withdrawn and not (replacing and held):
+            ending[pending.id] = withdrawn
+        for draft_id, status in ending.items():
+            # Only while it still waits: a reviewer may have decided it mid-cycle
+            await session.execute(
+                update(Alert)
+                .where(Alert.id == draft_id, Alert.status == "pending_review")
+                .values(status=status, ended_at=now)
+                .execution_options(synchronize_session=False)
+            )
 
         if signal is None or not planned.needs_text:
             continue
