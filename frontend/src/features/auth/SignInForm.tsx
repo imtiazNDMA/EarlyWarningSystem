@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 import { useSignIn } from './queries'
 
 const FIELD =
-  'mt-1 block w-full rounded-sm border border-line/50 bg-white px-2 py-1.5 text-sm text-ink'
+  'mt-1 block min-h-11 w-full min-w-0 rounded-sm border border-line/50 bg-white px-3 py-2 text-base text-ink'
 
 export function SignInForm({ onSignedIn }: { onSignedIn?: () => void }) {
   const id = useId()
@@ -50,7 +50,7 @@ export function SignInForm({ onSignedIn }: { onSignedIn?: () => void }) {
       <button
         type="submit"
         disabled={signIn.isPending}
-        className="rounded-sm bg-signal px-3 py-1.5 text-sm font-semibold text-white hover:bg-ink disabled:opacity-60"
+        className="min-h-11 rounded-sm bg-signal px-3 py-2 text-sm font-semibold text-white hover:bg-ink disabled:opacity-60"
       >
         Sign in
       </button>

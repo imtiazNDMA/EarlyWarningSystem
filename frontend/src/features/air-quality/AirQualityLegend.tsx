@@ -15,7 +15,7 @@ export function AirQualityLegend({ alertCount, districtCount }: { alertCount: nu
         {/* Capitals would turn the micro sign into an M */}
         Daily mean PM2.5 · <span className="normal-case">μg/m³</span>
       </p>
-      <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink">
+      <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink">
         {STOPS.map(([label, colour]) => (
           <li key={label} className="flex items-center gap-1.5">
             <span className="size-3 rounded-[2px] border border-ink/20" style={{ background: colour }} />
@@ -24,7 +24,7 @@ export function AirQualityLegend({ alertCount, districtCount }: { alertCount: nu
         ))}
       </ul>
       <p className="type-label mt-3 text-ink/60">Outline: active air-quality alert</p>
-      <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink">
+      <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink">
         {LEVELS.map((level) => (
           <li key={level} className="flex items-center gap-1.5">
             <span
@@ -36,7 +36,7 @@ export function AirQualityLegend({ alertCount, districtCount }: { alertCount: nu
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-xs text-ink/60">
+      <p className="mt-2 text-sm text-ink/75">
         {alertCount === 0
           ? 'No active air-quality alerts.'
           : `${alertCount} active air-quality ${alertCount === 1 ? 'alert' : 'alerts'} across ${districtCount} ${districtCount === 1 ? 'district' : 'districts'}.`}

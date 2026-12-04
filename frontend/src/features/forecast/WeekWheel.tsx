@@ -8,10 +8,10 @@ import { WeatherIcon } from './WeatherIcon'
 
 // Ring geometry, in a viewBox wide enough that labels outside the ring never clip
 const C = 120
-const INNER = 60
-const OUTER = 96
+const INNER = 53
+const OUTER = 100
 const LIFT = 5
-const VIEWBOX = '-16 0 272 240'
+const VIEWBOX = '-25 -17 290 274'
 
 type Props = {
   days: DailyForecast[]
@@ -73,7 +73,7 @@ export function WeekWheel({ days, selected, onSelect, onPreview, hazards }: Prop
   return (
     <svg
       viewBox={VIEWBOX}
-      className="mx-auto block w-full max-w-72"
+      className="mx-auto block w-full max-w-84"
       role="radiogroup"
       aria-label="Forecast day"
       onKeyDown={onKeyDown}
@@ -114,18 +114,18 @@ export function WeekWheel({ days, selected, onSelect, onPreview, hazards }: Prop
                 onClick={() => choose(i)}
               />
               <g pointerEvents="none">
-                <WeatherIcon kind={kind} size={24} x={ix - 12} y={iy - 15} />
-                <text x={ix} y={iy + 18} textAnchor="middle" className="fill-ink font-mono text-[9.5px]">
+                <WeatherIcon kind={kind} size={22} x={ix - 11} y={iy - 19} />
+                <text x={ix} y={iy + 16} textAnchor="middle" className="fill-ink font-mono text-[14px] font-semibold">
                   {degrees(day.temperature_max_c)}
                 </text>
               </g>
             </g>
             <text
               x={tx}
-              y={ty + 3}
+              y={ty + 4}
               textAnchor="middle"
               pointerEvents="none"
-              className={`fill-ink text-[10px] ${isSelected ? 'font-bold' : 'font-medium'}`}
+              className={`fill-ink text-[15px] ${isSelected ? 'font-bold' : 'font-medium'}`}
             >
               {day.date === today ? 'Today' : weekday(day.date)}
             </text>
@@ -144,11 +144,11 @@ export function WeekWheel({ days, selected, onSelect, onPreview, hazards }: Prop
         )
       })}
       <g pointerEvents="none">
-        <WeatherIcon kind={shownCondition.kind} size={44} x={C - 22} y={C - 46} />
-        <text x={C} y={C + 12} textAnchor="middle" className="fill-ink text-[22px] font-bold">
+        <WeatherIcon kind={shownCondition.kind} size={40} x={C - 20} y={C - 46} />
+        <text x={C} y={C + 14} textAnchor="middle" className="fill-ink text-[27px] font-bold">
           {degrees(shown.temperature_max_c)}
         </text>
-        <text x={C} y={C + 27} textAnchor="middle" className="fill-ink/70 font-mono text-[9.5px]">
+        <text x={C} y={C + 31} textAnchor="middle" className="fill-ink/75 font-mono text-[13px]">
           {degrees(shown.temperature_min_c)} · {weekday(shown.date)}
         </text>
       </g>

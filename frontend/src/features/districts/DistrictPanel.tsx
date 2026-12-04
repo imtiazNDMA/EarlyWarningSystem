@@ -26,7 +26,7 @@ export function DistrictPanel({ boundary, district, onClose, children }: Props) 
 
   return (
     <aside
-      className="plate text-[15px] max-h-[60dvh] overflow-y-auto md:max-h-[calc(100dvh-1.5rem)]"
+      className="plate text-base max-h-[60dvh] overflow-y-auto md:max-h-[calc(100dvh-1.5rem)]"
       aria-label="Selected district"
     >
       <div className="flex items-start justify-between gap-3">
