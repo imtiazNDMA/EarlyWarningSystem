@@ -1,0 +1,47 @@
+import { useState } from 'react'
+
+import { useReviewQueue } from '../review/queries'
+import { canReview, useMe, useSignOut } from './queries'
+import { SignInForm } from './SignInForm'
+
+const BUTTON =
+  'rounded-sm border border-line/40 px-2 py-1 text-xs font-semibold text-ink hover:bg-wash'
+
+/** Who is signed in, with sign-in, sign-out and, for reviewers, the queue. */
+export function AccountMenu() {
+  const me = useMe()
+  const signOut = useSignOut()
+  const [signingIn, setSigningIn] = useState(false)
+  const reviewer = canReview(me.data)
+  const queue = useReviewQueue(reviewer)
+
+  if (me.isPending) return null
+
+  if (!me.data) {
+    return (
+      <div className="mt-3 border-t border-line/30 pt-3">
+        {signingIn ? (
+          <SignInForm onSignedIn={() => setSigningIn(false)} />
+        ) : (
+          <button type="button" className={`${BUTTON} w-full`} onClick={() => setSigningIn(true)}>
+            Sign in
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/30 pt-3 text-xs">
+      <span className="font-semibold text-ink">{me.data.username}</span>
+      {reviewer && (
+        <a href="#/review" className={`${BUTTON} bg-signal text-white hover:bg-ink`}>
+          Review queue{queue.data ? ` (${queue.data.length})` : ''}
+        </a>
+      )}
+      <button type="button" className={`${BUTTON} ml-auto`} onClick={() => signOut.mutate()}>
+        Sign out
+      </button>
+    </div>
+  )
+}
