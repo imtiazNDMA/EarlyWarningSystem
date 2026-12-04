@@ -148,12 +148,12 @@ function MapPage() {
         />
       )}
 
-      <div className="pointer-events-none absolute top-3 bottom-16 left-0 z-10 flex w-full max-w-[24.5rem] flex-col gap-3 md:bottom-9">
-      <header className="plate pointer-events-auto mx-3 min-h-0 overflow-y-auto overscroll-contain">
+      <div className="pointer-events-none absolute top-3 bottom-16 left-0 z-10 flex w-full max-w-[32rem] flex-col gap-4 md:bottom-9">
+      <header className="plate pointer-events-auto mx-4 min-h-0 overflow-y-auto overscroll-contain">
         <p className="type-label text-signal">Pakistan</p>
-        <h1 className="type-display mt-1 text-2xl leading-tight text-ink">Early Warning System</h1>
+        <h1 className="type-display mt-2 text-3xl leading-tight text-ink">Early Warning System</h1>
         <div
-          className="mt-4 grid grid-cols-2 gap-1 rounded-sm border border-line/40 p-1"
+          className="mt-5 grid grid-cols-2 gap-2 rounded-sm border border-line/40 p-1.5"
           role="group"
           aria-label="Map layer"
         >
@@ -163,32 +163,38 @@ function MapPage() {
               type="button"
               aria-pressed={mapLayer === value}
               onClick={() => setMapLayer(value)}
-              className={`min-h-11 min-w-0 rounded-[2px] px-2 py-1.5 text-sm leading-tight font-semibold [overflow-wrap:anywhere] ${mapLayer === value ? 'bg-ink text-panel' : 'text-ink hover:bg-wash'}`}
+              className={`min-h-12 min-w-0 rounded-[3px] px-3 py-2 text-base leading-tight font-semibold [overflow-wrap:anywhere] ${mapLayer === value ? 'bg-ink text-panel' : 'text-ink hover:bg-wash'}`}
             >
               {value === 'alerts' ? 'Weather alerts' : 'Air quality'}
             </button>
           ))}
         </div>
         {mapLayer === 'alerts' && (
-          <div className="mt-2">
+          <div className="mt-4">
             <DayStrip days={days} selected={day} onSelect={setDay} />
           </div>
         )}
         {districts.data && (
-          <DistrictPicker
-            districts={districts.data}
-            selectedFeatureId={selectedFeatureId}
-            onSelect={selectFromList}
-          />
+          <div className="mt-4">
+            <DistrictPicker
+              districts={districts.data}
+              selectedFeatureId={selectedFeatureId}
+              onSelect={selectFromList}
+            />
+          </div>
         )}
         {mapLayer === 'alerts' && activeAlerts.data && (
-          <AlertLegend alertCount={alertCount(weather)} districtCount={weather.size} />
+          <div className="mt-4">
+            <AlertLegend alertCount={alertCount(weather)} districtCount={weather.size} />
+          </div>
         )}
         {mapLayer === 'pm2_5' && (
-          <AirQualityLegend alertCount={alertCount(air)} districtCount={air.size} />
+          <div className="mt-4">
+            <AirQualityLegend alertCount={alertCount(air)} districtCount={air.size} />
+          </div>
         )}
         {mapLayer === 'pm2_5' && airQuality.isError && (
-          <div className="mt-3 border-t border-line/30 pt-3" role="alert">
+          <div className="mt-4 border-t border-line/30 pt-3" role="alert">
             <p className="text-sm text-ink/70">Air-quality data could not be loaded.</p>
             <button
               type="button"
@@ -203,13 +209,13 @@ function MapPage() {
           type="button"
           aria-pressed={runsOpen}
           onClick={() => setRunsOpen((open) => !open)}
-          className="mt-3 min-h-11 w-full rounded-sm border border-line/40 px-3 py-2 text-sm font-semibold text-ink hover:bg-wash"
+          className="mt-4 min-h-12 w-full rounded-sm border border-line/40 px-4 py-2.5 text-base font-semibold text-ink hover:bg-wash"
         >
           Monitoring runs
         </button>
         <AccountMenu />
         {districts.isError && (
-          <p className="mt-3 text-sm text-ink/70">
+          <p className="mt-4 text-sm text-ink/70">
             The district list could not be loaded. You can still select districts on
             the map.
           </p>

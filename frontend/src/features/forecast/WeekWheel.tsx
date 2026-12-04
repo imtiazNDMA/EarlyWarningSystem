@@ -7,11 +7,11 @@ import { condition, dayLabel, degrees, type HazardDay, SHADE, weekday } from './
 import { WeatherIcon } from './WeatherIcon'
 
 // Ring geometry, in a viewBox wide enough that labels outside the ring never clip
-const C = 120
-const INNER = 53
-const OUTER = 100
-const LIFT = 5
-const VIEWBOX = '-25 -17 290 274'
+const C = 140
+const INNER = 65
+const OUTER = 120
+const LIFT = 6
+const VIEWBOX = '-35 -25 350 330'
 
 type Props = {
   days: DailyForecast[]

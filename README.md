@@ -60,12 +60,34 @@ uv run python -m ews.evals.runner
 
 ## Tech stack
 
-| Layer | Tools |
-| --- | --- |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS, TanStack Query, MapLibre GL JS |
-| API and storage | Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL 16, generated OpenAPI types |
-| Agent workflow | LangGraph, LM Studio, optional Groq provider, structured tool calls and deterministic validators |
-| Deployment and quality | Docker Compose, Nginx, GitHub Actions, pytest, Vitest, Ruff, mypy |
+### Frontend
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3-06B6D4?logo=tailwindcss&logoColor=white)
+![TanStack Query](https://img.shields.io/badge/TanStack_Query-5-FF3E00?logo=react-query&logoColor=white)
+![MapLibre GL JS](https://img.shields.io/badge/MapLibre_GL_JS-4-1A1A1A?logo=mapbox&logoColor=white)
+
+### API and storage
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2-7CBB2F?logo=sqlalchemy&logoColor=white)
+![Alembic](https://img.shields.io/badge/Alembic-1-000000?logo=python&logoColor=white)
+
+### Agent workflow
+![LangGraph](https://img.shields.io/badge/LangGraph-0.2-1A1A1A?logo=langchain&logoColor=white)
+![LM Studio](https://img.shields.io/badge/LM_Studio-Default-4A90E2?logo=python&logoColor=white)
+![Groq](https://img.shields.io/badge/Groq-Optional-00D9FF?logo=groq&logoColor=white)
+
+### Deployment and quality
+![Docker Compose](https://img.shields.io/badge/Docker_Compose-2-2496ED?logo=docker&logoColor=white)
+![Nginx](https://img.shields.io/badge/Nginx-1-009639?logo=nginx&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-CI-2088FF?logo=githubactions&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-8-4E9CD7?logo=pytest&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-2-646CFF?logo=vitest&logoColor=white)
+![Ruff](https://img.shields.io/badge/Ruff-0-8C0000?logo=ruff&logoColor=white)
+![mypy](https://img.shields.io/badge/mypy-1-1772D5?logo=python&logoColor=white)
 
 ## Run locally
 
