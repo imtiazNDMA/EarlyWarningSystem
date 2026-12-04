@@ -40,6 +40,63 @@ EventType = Literal[
 ]
 
 
+_SUBJECT = ("district_id", "hazard")
+# What the public run feed may show of each event; anything else an event
+# records (tool arguments and results, provider and model details, outcome keys
+# added later) stays in the stored log, out of public view
+PUBLIC_FIELDS: dict[str, tuple[str, ...]] = {
+    "run_started": ("trigger",),
+    "step_started": ("step",),
+    "step_finished": (
+        "step",
+        "snapshots",
+        "signals",
+        "analysed",
+        "drafted",
+        "held",
+        "written",
+        "english_only",
+        "actions",
+    ),
+    "step_failed": ("step", "error"),
+    "source_fetched": ("source", "snapshots"),
+    "signal_raised": (*_SUBJECT, "level", "snapshot_id"),
+    "analysis_started": (*_SUBJECT, "level"),
+    "tool_called": (*_SUBJECT, "tool"),
+    "tool_result": (*_SUBJECT, "tool", "ok"),
+    "assessment": (
+        *_SUBJECT,
+        "decision",
+        "severity",
+        "urgency",
+        "certainty",
+        "onset",
+        "expires",
+        "reasoning",
+        "evidence",
+    ),
+    "analysis_failed": (*_SUBJECT, "reason"),
+    "analysis_skipped": ("reason", "signals"),
+    "draft_checked": (*_SUBJECT, "attempt", "passed", "problems"),
+    "draft_failed": (*_SUBJECT, "reason"),
+    "alert_held": (*_SUBJECT, "reasons"),
+    "urdu_checked": (*_SUBJECT, "attempt", "passed", "problems"),
+    "urdu_failed": (*_SUBJECT, "reason", "problems"),
+    "urdu_skipped": ("reason", "alerts"),
+    "error": ("message",),
+    "run_finished": ("status", "district_count", "signal_count"),
+}
+
+
+def public_payload(event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """The allowlisted part of an event's payload, in allowlist order."""
+    return {
+        name: payload[name]
+        for name in PUBLIC_FIELDS.get(event_type, ())
+        if name in payload
+    }
+
+
 class RunRecorder:
     """Appends events to one run's log, each committed as soon as it happens.
 
