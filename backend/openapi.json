@@ -1191,6 +1191,179 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "HourlyForecast": {
+        "description": "One hour of forecast, in local time as sent. Missing values are None.",
+        "properties": {
+          "cloud_cover_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloud Cover Pct"
+          },
+          "is_day": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Day"
+          },
+          "precipitation_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precipitation Mm"
+          },
+          "precipitation_probability_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precipitation Probability Pct"
+          },
+          "snowfall_cm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snowfall Cm"
+          },
+          "temperature_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature C"
+          },
+          "time": {
+            "format": "date-time",
+            "title": "Time",
+            "type": "string"
+          },
+          "weather_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weather Code"
+          },
+          "wind_direction_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Direction Deg"
+          },
+          "wind_gusts_kmh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Gusts Kmh"
+          },
+          "wind_speed_kmh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Speed Kmh"
+          }
+        },
+        "required": [
+          "time",
+          "temperature_c",
+          "precipitation_mm",
+          "snowfall_cm",
+          "precipitation_probability_pct",
+          "weather_code",
+          "cloud_cover_pct",
+          "wind_speed_kmh",
+          "wind_direction_deg",
+          "wind_gusts_kmh",
+          "is_day"
+        ],
+        "title": "HourlyForecast",
+        "type": "object"
+      },
+      "HourlyForecastOut": {
+        "description": "Hourly forecast for a district, with where and when it came from.",
+        "properties": {
+          "district_id": {
+            "title": "District Id",
+            "type": "string"
+          },
+          "fetched_at": {
+            "format": "date-time",
+            "title": "Fetched At",
+            "type": "string"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/HourlyForecast"
+            },
+            "title": "Hours",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "district_id",
+          "source",
+          "fetched_at",
+          "stale",
+          "hours"
+        ],
+        "title": "HourlyForecastOut",
+        "type": "object"
+      },
       "NewUser": {
         "description": "An account for an admin to create.",
         "properties": {
@@ -2311,6 +2484,55 @@
           }
         },
         "summary": "District Forecast",
+        "tags": [
+          "forecasts"
+        ]
+      }
+    },
+    "/api/districts/{district_id}/forecast/hourly": {
+      "get": {
+        "description": "Latest hourly forecast for a district, fetched when someone asks for it.",
+        "operationId": "district_hourly_forecast_api_districts__district_id__forecast_hourly_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "district_id",
+            "required": true,
+            "schema": {
+              "title": "District Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HourlyForecastOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown district"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "description": "Forecast source unavailable and nothing stored"
+          }
+        },
+        "summary": "District Hourly Forecast",
         "tags": [
           "forecasts"
         ]

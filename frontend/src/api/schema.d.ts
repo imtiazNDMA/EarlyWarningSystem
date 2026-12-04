@@ -208,6 +208,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/districts/{district_id}/forecast/hourly": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * District Hourly Forecast
+         * @description Latest hourly forecast for a district, fetched when someone asks for it.
+         */
+        get: operations["district_hourly_forecast_api_districts__district_id__forecast_hourly_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -891,6 +911,56 @@ export interface components {
             status: "healthy" | "unhealthy";
         };
         /**
+         * HourlyForecast
+         * @description One hour of forecast, in local time as sent. Missing values are None.
+         */
+        HourlyForecast: {
+            /** Cloud Cover Pct */
+            cloud_cover_pct: number | null;
+            /** Is Day */
+            is_day: boolean | null;
+            /** Precipitation Mm */
+            precipitation_mm: number | null;
+            /** Precipitation Probability Pct */
+            precipitation_probability_pct: number | null;
+            /** Snowfall Cm */
+            snowfall_cm: number | null;
+            /** Temperature C */
+            temperature_c: number | null;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Weather Code */
+            weather_code: number | null;
+            /** Wind Direction Deg */
+            wind_direction_deg: number | null;
+            /** Wind Gusts Kmh */
+            wind_gusts_kmh: number | null;
+            /** Wind Speed Kmh */
+            wind_speed_kmh: number | null;
+        };
+        /**
+         * HourlyForecastOut
+         * @description Hourly forecast for a district, with where and when it came from.
+         */
+        HourlyForecastOut: {
+            /** District Id */
+            district_id: string;
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+            /** Hours */
+            hours: components["schemas"]["HourlyForecast"][];
+            /** Source */
+            source: string;
+            /** Stale */
+            stale: boolean;
+        };
+        /**
          * NewUser
          * @description An account for an admin to create.
          */
@@ -1434,6 +1504,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForecastOut"];
+                };
+            };
+            /** @description Unknown district */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Forecast source unavailable and nothing stored */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    district_hourly_forecast_api_districts__district_id__forecast_hourly_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                district_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HourlyForecastOut"];
                 };
             };
             /** @description Unknown district */
