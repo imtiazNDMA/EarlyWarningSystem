@@ -29,8 +29,12 @@ services:
       # Read by the API to report the schedule; the worker acts on them
       EWS_CYCLE_INTERVAL_MINUTES: ${EWS_CYCLE_INTERVAL_MINUTES:-180}
       EWS_CYCLE_TIMEOUT_MINUTES: ${EWS_CYCLE_TIMEOUT_MINUTES:-60}
+      # Trust X-Forwarded-For from nginx alone. Requests to the published port
+      # arrive from the network's gateway, so their header is ignored
+      FORWARDED_ALLOW_IPS: 172.30.57.10
     ports:
       - "${EWS_API_PORT:-8000}:8000"
+    networks: [default, proxy]
     depends_on:
       db:
         condition: service_healthy
@@ -67,9 +71,20 @@ services:
     build: ./frontend
     ports:
       - "${EWS_WEB_PORT:-5173}:80"
+    networks:
+      proxy:
+        # Fixed so the API can trust this address, and only this one, as its proxy
+        ipv4_address: 172.30.57.10
     depends_on:
       api:
         condition: service_healthy
+
+networks:
+  # Carries only nginx's requests to the API, at addresses the API can trust
+  proxy:
+    ipam:
+      config:
+        - subnet: 172.30.57.0/24
 
 volumes:
   ews-db:
