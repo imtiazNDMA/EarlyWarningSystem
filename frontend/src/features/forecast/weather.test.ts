@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+
+import type { Signal } from '../../api/client'
+import { condition, hazardDays } from './weather'
+
+function signal(overrides: Partial<Signal>): Signal {
+  return {
+    district_id: 'skardu',
+    hazard: 'heavy_snow',
+    level: 'moderate',
+    onset: '2026-12-05',
+    expires: '2026-12-05',
+    metric: 'snowfall_cm',
+    unit: 'cm',
+    peak_value: 14.2,
+    peak_date: '2026-12-05',
+    threshold: 10,
+    days_over: ['2026-12-05'],
+    snapshot_id: 1,
+    ...overrides,
+  }
+}
+
+describe('condition', () => {
+  it.each([
+    [0, 'clear', 'Clear'],
+    [2, 'partly', 'Partly cloudy'],
+    [3, 'cloudy', 'Overcast'],
+    [45, 'fog', 'Fog'],
+    [53, 'rain', 'Drizzle'],
+    [65, 'rain', 'Heavy rain'],
+    [75, 'snow', 'Heavy snow'],
+    [85, 'snow', 'Snow'],
+    [96, 'thunder', 'Thunderstorm'],
+    [null, 'cloudy', 'Conditions not given'],
+    [4, 'cloudy', 'Cloudy'],
+  ] as const)('code %s is %s', (code, kind, label) => {
+    expect(condition(code)).toEqual({ kind, label })
+  })
+})
+
+describe('hazardDays', () => {
+  it('marks each day of a district signal with its highest level', () => {
+    const days = hazardDays(
+      [
+        signal({ hazard: 'heavy_snow', level: 'moderate', days_over: ['2026-12-05'] }),
+        signal({
+          hazard: 'strong_wind',
+          level: 'severe',
+          days_over: ['2026-12-05', '2026-12-09'],
+        }),
+        signal({ hazard: 'poor_air_quality', level: 'extreme', days_over: ['2026-12-06'] }),
+        signal({
+          district_id: 'gilgit',
+          hazard: 'heavy_rain',
+          level: 'extreme',
+          days_over: ['2026-12-05'],
+        }),
+      ],
+      'skardu',
+    )
+
+    expect(days.get('2026-12-05')).toEqual({
+      level: 'severe',
+      hazards: ['strong_wind', 'heavy_snow'],
+    })
+    expect(days.get('2026-12-09')).toEqual({ level: 'severe', hazards: ['strong_wind'] })
+    expect(days.has('2026-12-06')).toBe(false)
+  })
+})
