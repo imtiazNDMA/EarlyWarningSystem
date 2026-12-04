@@ -1,7 +1,7 @@
-import type { DraftDetail } from '../../api/client'
+import type { Change, DraftDetail } from '../../api/client'
 import { LEVEL_COLOURS, LEVEL_LABELS, hazardLabel } from '../signals/signals'
 
-const FIELD_LABEL: Record<string, string> = {
+const FIELD_LABEL: Record<Change['field'], string> = {
   severity: 'Severity',
   onset: 'Starts',
   expires: 'Ends',
@@ -21,7 +21,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 /** Everything a reviewer needs to decide one draft. */
 export function DraftView({ draft }: { draft: DraftDetail }) {
-  const level = draft.severity as keyof typeof LEVEL_COLOURS
   const urdu = draft.headline_ur && draft.body_ur && draft.instructions_ur
 
   return (
@@ -32,9 +31,9 @@ export function DraftView({ draft }: { draft: DraftDetail }) {
       <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink">
         <span
           className="rounded-[2px] px-1.5 text-xs font-bold"
-          style={{ background: LEVEL_COLOURS[level] }}
+          style={{ background: LEVEL_COLOURS[draft.severity] }}
         >
-          {LEVEL_LABELS[level] ?? draft.severity}
+          {LEVEL_LABELS[draft.severity]}
         </span>
         <span className="font-semibold">{hazardLabel(draft.hazard)}</span>
         <span>
@@ -56,7 +55,7 @@ export function DraftView({ draft }: { draft: DraftDetail }) {
             <ul className="space-y-0.5">
               {draft.changes.map((c) => (
                 <li key={c.field}>
-                  {FIELD_LABEL[c.field] ?? c.field}: {c.live} → <strong>{c.draft}</strong>
+                  {FIELD_LABEL[c.field]}: {c.live} → <strong>{c.draft}</strong>
                 </li>
               ))}
             </ul>

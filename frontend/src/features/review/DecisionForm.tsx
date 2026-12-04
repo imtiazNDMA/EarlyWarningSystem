@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 
-import { type ReasonCategory, useDecide } from './queries'
+import type { ReasonCategory } from '../../api/client'
+import { useDecide } from './queries'
 
 const REASONS: Record<ReasonCategory, string> = {
   wrong_hazard: 'Wrong hazard',
@@ -19,19 +20,31 @@ const LABEL: Record<Sending, string> = { reject: 'Reject', request_revision: 'Re
 const BUTTON = 'rounded-sm px-3 py-1.5 text-sm font-semibold disabled:opacity-50'
 
 /** Approve a draft, or reject it or send it back with a reason. */
-export function DecisionForm({ alertId, onDecided }: { alertId: number; onDecided: () => void }) {
+type Props = {
+  alertId: number
+  onDecided: () => void
+  /** Someone else decided or replaced the draft first; the message says so. */
+  onRefused: (message: string) => void
+}
+
+export function DecisionForm({ alertId, onDecided, onRefused }: Props) {
   const id = useId()
   const decide = useDecide()
   const [sending, setSending] = useState<Sending | null>(null)
   const [category, setCategory] = useState<ReasonCategory | ''>('')
   const [reason, setReason] = useState('')
 
-  const done = { onSuccess: onDecided }
+  const done = {
+    onSuccess: onDecided,
+    onError: (error: Error) => {
+      if ('status' in error && error.status === 409) onRefused(error.message)
+    },
+  }
   const ready = category !== '' && reason.trim() !== ''
 
   return (
     <section aria-label="Decision" className="border-t border-line/30 pt-4">
-      {decide.isError && (
+      {decide.isError && !('status' in decide.error && decide.error.status === 409) && (
         <p role="alert" className="mb-3 border-l-2 border-ink pl-2 text-sm text-ink">
           {decide.error.message}
         </p>
@@ -50,6 +63,7 @@ export function DecisionForm({ alertId, onDecided }: { alertId: number; onDecide
             key={action}
             type="button"
             aria-pressed={sending === action}
+            disabled={decide.isPending}
             onClick={() => setSending(action)}
             className={`${BUTTON} border border-line/50 text-ink hover:bg-wash aria-pressed:bg-wash`}
           >

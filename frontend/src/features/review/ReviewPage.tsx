@@ -2,10 +2,10 @@ import { useState } from 'react'
 
 import { SignInForm } from '../auth/SignInForm'
 import { canReview, useMe } from '../auth/queries'
-import { hazardLabel } from '../signals/signals'
+import { LEVEL_LABELS, hazardLabel } from '../signals/signals'
 import { DecisionForm } from './DecisionForm'
 import { DraftView } from './DraftView'
-import { useDraft, useReviewQueue } from './queries'
+import { signedOut, useDraft, useReviewQueue } from './queries'
 
 const ISSUED = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
@@ -20,6 +20,8 @@ export function ReviewPage() {
   const reviewer = canReview(me.data)
   const queue = useReviewQueue(reviewer)
   const [picked, setPicked] = useState<number | null>(null)
+  // Why the last decision was refused, kept after the queue moves on
+  const [notice, setNotice] = useState<string | null>(null)
   // The picked draft while it is still waiting, else the oldest
   const selected = queue.data?.find((d) => d.id === picked)?.id ?? queue.data?.[0]?.id ?? null
   const draft = useDraft(selected)
@@ -46,6 +48,11 @@ export function ReviewPage() {
         <p role="status" className="text-sm text-ink/70">
           Loading the queue…
         </p>
+      ) : signedOut(queue.error) ? (
+        <div className="plate max-w-sm">
+          <p className="mb-3 text-sm">Your session has ended. Sign in again.</p>
+          <SignInForm />
+        </div>
       ) : queue.isError ? (
         <div role="alert" className="plate max-w-md">
           <p className="text-sm">The review queue could not be loaded.</p>
@@ -67,12 +74,15 @@ export function ReviewPage() {
                 <button
                   type="button"
                   aria-current={d.id === selected}
-                  onClick={() => setPicked(d.id)}
+                  onClick={() => {
+                    setPicked(d.id)
+                    setNotice(null)
+                  }}
                   className="plate w-full text-left text-sm hover:bg-wash aria-[current=true]:outline-2 aria-[current=true]:outline-signal"
                 >
                   <span className="block font-semibold">{d.district_name}</span>
                   <span className="block text-ink/70">
-                    {hazardLabel(d.hazard)} · {d.severity}
+                    {hazardLabel(d.hazard)} · {LEVEL_LABELS[d.severity]}
                   </span>
                   <span className="block font-mono text-xs text-ink/55">
                     {ISSUED.format(new Date(d.issued_at))}
@@ -82,6 +92,11 @@ export function ReviewPage() {
             ))}
           </ul>
           <div className="plate">
+            {notice && (
+              <p role="alert" className="mb-4 border-l-2 border-ink pl-2 text-sm text-ink">
+                {notice}
+              </p>
+            )}
             {draft.isError ? (
               <p role="alert" className="text-sm">
                 The draft could not be loaded.
@@ -97,7 +112,17 @@ export function ReviewPage() {
                   <DecisionForm
                     key={draft.data.id}
                     alertId={draft.data.id}
-                    onDecided={() => setPicked(null)}
+                    onDecided={() => {
+                      setPicked(null)
+                      setNotice(null)
+                    }}
+                    onRefused={(why) => {
+                      const d = draft.data!
+                      setNotice(
+                        `The ${d.district_name} ${hazardLabel(d.hazard).toLowerCase()} draft was ${why}. Nothing was changed.`,
+                      )
+                      setPicked(null)
+                    }}
                   />
                 </div>
               </>

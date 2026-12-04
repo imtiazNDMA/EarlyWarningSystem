@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, type User } from '../../api/client'
+import { REVIEW } from '../review/queries'
 
 const ME = ['auth', 'me'] as const
 
@@ -39,7 +40,7 @@ export function useSignIn() {
     },
     onSuccess: (user) => {
       client.setQueryData(ME, user)
-      void client.invalidateQueries({ queryKey: ['review'] })
+      void client.invalidateQueries({ queryKey: REVIEW })
     },
   })
 }
@@ -53,7 +54,7 @@ export function useSignOut() {
     },
     onSuccess: () => {
       client.setQueryData(ME, null)
-      client.removeQueries({ queryKey: ['review'] })
+      client.removeQueries({ queryKey: REVIEW })
     },
   })
 }

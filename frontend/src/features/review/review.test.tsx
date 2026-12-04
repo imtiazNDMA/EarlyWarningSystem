@@ -133,7 +133,35 @@ describe('ReviewPage queue', () => {
   })
 })
 
+describe('ReviewPage session', () => {
+  it('asks to sign in again when the session has ended', async () => {
+    fakeApi({
+      'GET /api/auth/me': { status: 200, body: REVIEWER },
+      'GET /api/review/queue': { status: 401 },
+    })
+    renderWithQuery(<ReviewPage />)
+
+    expect(await screen.findByText('Your session has ended. Sign in again.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Username')).toBeInTheDocument()
+  })
+})
+
 describe('ReviewPage draft', () => {
+  it('says when the draft cannot be loaded', async () => {
+    reviewing([draft()], { 'GET /api/review/alerts/41': { status: 500 } })
+    renderWithQuery(<ReviewPage />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The draft could not be loaded.')
+  })
+
+  it('names severities in words in the queue', async () => {
+    reviewing([draft()])
+    renderWithQuery(<ReviewPage />)
+
+    const list = await screen.findByRole('list', { name: 'Drafts awaiting review' })
+    expect(list).toHaveTextContent('Heavy rain · Extreme')
+  })
+
   it('shows English and Urdu side by side, Urdu right to left', async () => {
     reviewing([draft()])
     renderWithQuery(<ReviewPage />)
@@ -212,16 +240,62 @@ describe('ReviewPage decisions', () => {
     })
   })
 
-  it('explains a draft someone else already decided', async () => {
-    reviewing([draft()], {
-      'POST /api/review/alerts/41/transitions': { status: 409, body: { detail: 'x' } },
+  it('explains a draft someone else already decided, after the queue reloads', async () => {
+    let decided = false
+    reviewing([draft(), KASUR], {
+      // Once decided elsewhere, the draft leaves the queue
+      'GET /api/review/queue': () => ({ status: 200, body: decided ? [KASUR] : [draft(), KASUR] }),
+      'POST /api/review/alerts/41/transitions': () => {
+        decided = true
+        return { status: 409, body: { detail: 'x' } }
+      },
     })
     renderWithQuery(<ReviewPage />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Approve' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'This draft was already decided or replaced',
+    expect(
+      await screen.findByRole('heading', { name: 'Severe heavy rain alert for Kasur' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The Lahore heavy rain draft was already decided or replaced',
     )
+  })
+
+  it('moves on to the next draft once a decision is saved', async () => {
+    let approved = false
+    reviewing([draft(), KASUR], {
+      'GET /api/review/queue': () => ({ status: 200, body: approved ? [KASUR] : [draft(), KASUR] }),
+      'POST /api/review/alerts/41/transitions': () => {
+        approved = true
+        return { status: 200, body: {} }
+      },
+    })
+    renderWithQuery(<ReviewPage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Severe heavy rain alert for Kasur' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Extreme heavy rain alert for Lahore' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('locks the other actions while a decision is being sent', async () => {
+    reviewing([draft()], {
+      // The server has not answered yet
+      'POST /api/review/alerts/41/transitions': () => new Promise(() => {}),
+    })
+    renderWithQuery(<ReviewPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Reject' }))
+    await userEvent.selectOptions(screen.getByLabelText('What is wrong'), 'wording')
+    await userEvent.type(screen.getByLabelText('Reason'), 'Too vague.')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send: reject' }))
+
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Request revision' })).toBeDisabled()
   })
 })

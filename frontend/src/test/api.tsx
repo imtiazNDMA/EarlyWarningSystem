@@ -6,7 +6,7 @@ import { vi } from 'vitest'
 import { api } from '../api/client'
 
 type Reply = { status: number; body?: unknown }
-type Routes = Record<string, Reply | ((body: unknown) => Reply)>
+type Routes = Record<string, Reply | ((body: unknown) => Reply | Promise<Reply>)>
 
 /**
  * Answer the typed API client from a table of "METHOD /path" routes, the way
@@ -27,10 +27,9 @@ export function fakeApi(routes: Routes) {
       const route = `${method} ${concrete}`
       calls.push({ route, body: init?.body })
       const found = routes[route]
-      const reply =
-        typeof found === 'function'
-          ? found(init?.body)
-          : (found ?? { status: 404, body: { detail: 'Not found' } })
+      const reply = await (typeof found === 'function'
+        ? found(init?.body)
+        : (found ?? { status: 404, body: { detail: 'Not found' } }))
       const response = new Response(null, { status: reply.status })
       return reply.status < 400
         ? { data: reply.body, response }

@@ -24,3 +24,5 @@ export type AirQuality = components['schemas']['AirQualityOut']
 export type User = components['schemas']['UserOut']
 export type DraftDetail = components['schemas']['DraftDetail']
 export type Change = components['schemas']['Change']
+export type Transition = components['schemas']['Transition']
+export type ReasonCategory = NonNullable<Transition['reason_category']>
