@@ -80,4 +80,11 @@ describe('DistrictSummary', () => {
     expect(screen.getByTestId('air-tile')).toHaveTextContent('—')
     expect(screen.queryByRole('link', { name: 'Open-Meteo.com' })).not.toBeInTheDocument()
   })
+
+  it('says the alerts are unavailable when they fail to load', () => {
+    render(<DistrictSummary alerts={undefined} alertsFailed airQuality={AIR} />)
+
+    expect(screen.getByTestId('alerts-tile')).toHaveTextContent('Unavailable')
+    expect(screen.getByTestId('alerts-tile')).not.toHaveTextContent('…')
+  })
 })

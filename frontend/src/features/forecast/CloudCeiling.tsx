@@ -9,8 +9,8 @@ const W = 344
 const GROUND = 186
 const HEIGHT = 250
 const SLOT = W / 24
-const TEMP_LOW = -4
-const TEMP_HIGH = 6
+// The temperature line never spans fewer degrees than this, so a steady day stays flat
+const MIN_SPAN = 10
 
 const x = (hour: number) => (hour + 0.5) * SLOT
 /** How far the cloud base hangs down: deeper with more cloud. */
@@ -31,9 +31,11 @@ type Props = {
 export function CloudCeiling({ hours, selected, onSelect }: Props) {
   const id = useId()
   const temps = hours.map((h) => h.temperature_c).filter((t): t is number => t !== null)
-  // Fit the line to the day, never flatter than the default span
-  const low = Math.min(TEMP_LOW, ...temps)
-  const high = Math.max(TEMP_HIGH, ...temps)
+  // Fit the line to the day's own range, widened about its middle when narrow
+  const middle = temps.length ? (Math.min(...temps) + Math.max(...temps)) / 2 : 0
+  const half = Math.max(MIN_SPAN, temps.length ? Math.max(...temps) - Math.min(...temps) : 0) / 2
+  const low = middle - half
+  const high = middle + half
   const y = (t: number) => 160 - ((t - low) / (high - low)) * 70
 
   const byHour = new Map(hours.map((h) => [hourOf(h), h]))
@@ -109,7 +111,7 @@ export function CloudCeiling({ hours, selected, onSelect }: Props) {
       </p>
       <svg
         viewBox={`0 0 ${W} ${HEIGHT}`}
-        className="block w-full touch-none outline-none focus-visible:ring-2 focus-visible:ring-signal"
+        className="block w-full touch-pan-y outline-none focus-visible:ring-2 focus-visible:ring-signal"
         role="img"
         aria-label="Hourly forecast chart: cloud, rain, snow, temperature and wind"
         tabIndex={0}

@@ -284,6 +284,7 @@ export default function App() {
               <>
                 <DistrictSummary
                   alerts={activeAlerts.data && (byDistrict.get(selectedDistrict.id) ?? [])}
+                  alertsFailed={activeAlerts.isError}
                   airQuality={airQualityByDistrict.get(selectedDistrict.id)}
                   onOpenRun={openRun}
                 />

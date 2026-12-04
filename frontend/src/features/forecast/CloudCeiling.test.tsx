@@ -111,4 +111,21 @@ describe('CloudCeiling', () => {
     expect(container.querySelectorAll('[data-hour]')).toHaveLength(6)
     expect(screen.getByTestId('hour-readout')).toHaveTextContent('05:00')
   })
+
+  it('fits the temperature line to a warm day instead of flattening it', () => {
+    const hot = DAY.map((h, i) => ({ ...h, temperature_c: 30 + (15 * i) / 23 }))
+    const { container } = chart({ hours: hot })
+
+    const line = container.querySelector('path[stroke-width="3"]')!.getAttribute('d')!
+    const ys = Array.from(line.matchAll(/[ML][\d.]+,([\d.]+)/g), (m) => Number(m[1]))
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(60)
+  })
+
+  it('lets a vertical swipe on the chart scroll the panel', () => {
+    chart()
+
+    const svg = screen.getByRole('img', { name: /hourly forecast/i })
+    expect(svg).toHaveClass('touch-pan-y')
+    expect(svg).not.toHaveClass('touch-none')
+  })
 })

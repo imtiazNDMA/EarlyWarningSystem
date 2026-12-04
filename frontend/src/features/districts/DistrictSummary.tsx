@@ -5,6 +5,8 @@ import { AlertList, type OpenRun } from '../alerts/AlertList'
 type Props = {
   /** Active alerts for the district; undefined while they load. */
   alerts: Alert[] | undefined
+  /** The alerts could not be loaded. */
+  alertsFailed?: boolean
   airQuality: AirQuality | undefined
   onOpenRun?: OpenRun
 }
@@ -12,7 +14,7 @@ type Props = {
 const TILE = 'rounded-md border border-line/30 bg-wash/60 px-3 py-2'
 
 /** The district at a glance: its alerts and today's air quality. */
-export function DistrictSummary({ alerts, airQuality, onOpenRun }: Props) {
+export function DistrictSummary({ alerts, alertsFailed = false, airQuality, onOpenRun }: Props) {
   const pm25 = airQuality?.pm2_5_mean_ug_m3 ?? null
   const hasAlerts = alerts !== undefined && alerts.length > 0
 
@@ -29,7 +31,7 @@ export function DistrictSummary({ alerts, airQuality, onOpenRun }: Props) {
           <div data-testid="alerts-tile" className={TILE}>
             <p className="type-label text-ink/60">Alerts</p>
             <p className="mt-0.5 text-xl font-extrabold text-signal">
-              {alerts === undefined ? '…' : '● None'}
+              {alertsFailed ? 'Unavailable' : alerts === undefined ? '…' : '● None'}
             </p>
           </div>
         )}
@@ -37,9 +39,7 @@ export function DistrictSummary({ alerts, airQuality, onOpenRun }: Props) {
           <p className="type-label text-ink/60">Air · PM2.5</p>
           <p className="mt-0.5 text-xl font-extrabold text-ink">
             {pm25 === null ? '—' : pm25.toFixed(1)}
-            {pm25 !== null && (
-              <span className="ml-1 text-xs font-semibold text-ink/60">µg/m³</span>
-            )}
+            {pm25 !== null && <span className="ml-1 text-xs font-semibold text-ink/60">µg/m³</span>}
           </p>
         </div>
       </div>
