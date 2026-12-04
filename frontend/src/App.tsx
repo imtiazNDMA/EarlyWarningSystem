@@ -13,6 +13,7 @@ import {
   weatherAlerts,
 } from './features/alerts/alerts'
 import { useActiveAlerts, useAlertHistory } from './features/alerts/queries'
+import { AccountMenu } from './features/auth/AccountMenu'
 import { DistrictMap, type MapFocus } from './features/districts/DistrictMap'
 import { DistrictPanel } from './features/districts/DistrictPanel'
 import { DistrictSummary } from './features/districts/DistrictSummary'
@@ -21,9 +22,11 @@ import { useDistrictBoundaries, useDistricts } from './features/districts/querie
 import { ForecastSection } from './features/forecast/ForecastSection'
 import { DayStrip } from './features/hazards/DayStrip'
 import { forecastDays, hazardMarks } from './features/hazards/hazards'
+import { ReviewPage } from './features/review/ReviewPage'
 import { RunsPanel } from './features/runs/RunsPanel'
 import { useCurrentSignals } from './features/signals/queries'
 import type { Level } from './features/signals/signals'
+import { usePage } from './lib/route'
 
 /** The highest alert level and a tooltip line per map feature, for alerts grouped by district. */
 function mapMarks(districts: District[], alerts: Map<string, Alert[]>) {
@@ -50,7 +53,7 @@ function alertCount(alerts: Map<string, Alert[]>): number {
 const FORECAST_DAYS = 7
 const NO_HAZARDS: ReturnType<typeof hazardMarks> = []
 
-export default function App() {
+function MapPage() {
   const boundaries = useDistrictBoundaries()
   const districts = useDistricts()
   const activeAlerts = useActiveAlerts()
@@ -203,6 +206,7 @@ export default function App() {
         >
           Monitoring runs
         </button>
+        <AccountMenu />
         {districts.isError && (
           <p className="mt-3 text-sm text-ink/70">
             The district list could not be loaded. You can still select districts on
@@ -304,4 +308,9 @@ export default function App() {
       )}
     </main>
   )
+}
+
+/** The public map, or the reviewers' queue at #/review. */
+export default function App() {
+  return usePage() === 'review' ? <ReviewPage /> : <MapPage />
 }
