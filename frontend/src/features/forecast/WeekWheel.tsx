@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
 
 import type { DailyForecast } from '../../api/client'
+import { forecastDays } from '../hazards/hazards'
 import { hazardLabel, LEVEL_COLOURS, LEVEL_LABELS } from '../signals/signals'
-import { condition, type ConditionKind, dayLabel, degrees, type HazardDay, weekday } from './weather'
+import { condition, dayLabel, degrees, type HazardDay, SHADE, weekday } from './weather'
 import { WeatherIcon } from './WeatherIcon'
 
 // Ring geometry, in a viewBox wide enough that labels outside the ring never clip
@@ -11,17 +12,6 @@ const INNER = 60
 const OUTER = 96
 const LIFT = 5
 const VIEWBOX = '-16 0 272 240'
-
-// Blue-greys from clear to stormy; severity hues stay reserved for hazard marks
-const SHADE: Record<ConditionKind, string> = {
-  clear: '#e6f0f5',
-  partly: '#d2e2ea',
-  cloudy: '#b6c3ca',
-  fog: '#b3c0c6',
-  rain: '#6d93b0',
-  snow: '#9fbccb',
-  thunder: '#5d7385',
-}
 
 type Props = {
   days: DailyForecast[]
@@ -37,6 +27,8 @@ export function WeekWheel({ days, selected, onSelect, onPreview, hazards }: Prop
   const [hovered, setHovered] = useState<number | null>(null)
   const segments = useRef<(SVGPathElement | null)[]>([])
   const count = days.length
+  // An older forecast may start before today, so only today's date is called Today
+  const [today] = useState(() => forecastDays(new Date(), 1)[0])
   const step = (2 * Math.PI) / count
   const angle = (i: number) => -Math.PI / 2 + (i + 0.5) * step
   const at = (i: number, r: number): [number, number] => [
@@ -117,7 +109,7 @@ export function WeekWheel({ days, selected, onSelect, onPreview, hazards }: Prop
                 fill={SHADE[kind]}
                 stroke={isSelected ? 'var(--color-ink)' : 'white'}
                 strokeWidth={isSelected ? 2.5 : 1}
-                className="cursor-pointer outline-none focus-visible:stroke-signal"
+                className="cursor-pointer outline-none focus-visible:stroke-signal focus-visible:stroke-[5]"
                 onPointerEnter={() => preview(i)}
                 onClick={() => choose(i)}
               />
@@ -135,7 +127,7 @@ export function WeekWheel({ days, selected, onSelect, onPreview, hazards }: Prop
               pointerEvents="none"
               className={`fill-ink text-[9px] ${isSelected ? 'font-bold' : 'font-medium'}`}
             >
-              {i === 0 ? 'Today' : weekday(day.date)}
+              {day.date === today ? 'Today' : weekday(day.date)}
             </text>
             {hazard && (
               <circle

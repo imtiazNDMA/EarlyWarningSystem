@@ -1,9 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DailyForecast } from '../../api/client'
-import type { HazardDay } from './weather'
+import { type HazardDay, SHADE } from './weather'
 import { WeekWheel } from './WeekWheel'
 
 function day(date: string, overrides: Partial<DailyForecast> = {}): DailyForecast {
@@ -38,6 +38,13 @@ function wheel(overrides: Partial<React.ComponentProps<typeof WeekWheel>> = {}) 
 }
 
 describe('WeekWheel', () => {
+  // Midday on Fri 4 Dec in Pakistan, the first day of WEEK
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-04T07:00:00Z'))
+  })
+  afterEach(() => vi.useRealTimers())
+
   it('has a segment per day, starting with today', () => {
     wheel()
 
@@ -114,5 +121,39 @@ describe('WeekWheel', () => {
       /Severe strong wind, heavy snow$/,
     )
     expect(container.querySelector('circle[fill="#E8730C"]')).not.toBeNull()
+  })
+
+  it('labels an older forecast’s first day by its weekday, not as today', () => {
+    vi.setSystemTime(new Date('2026-12-05T07:00:00Z'))
+    wheel()
+
+    // Fri 4 Dec is now yesterday; Sat 5 Dec is today
+    const labels = Array.from(document.querySelectorAll('text'), (t) => t.textContent)
+    expect(labels).toContain('Fri')
+    expect(labels.filter((l) => l === 'Today')).toHaveLength(1)
+    expect(labels).not.toContain('Sat')
+  })
+
+  it('keeps small ink text readable on every shade', () => {
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const ink = luminance('#14303f')
+    for (const [kind, shade] of Object.entries(SHADE)) {
+      const ratio = (luminance(shade) + 0.05) / (ink + 0.05)
+      expect(ratio, kind).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('draws a focus ring wider than the selection outline', () => {
+    wheel()
+
+    expect(screen.getAllByRole('radio')[0].getAttribute('class')).toContain(
+      'focus-visible:stroke-[5]',
+    )
   })
 })

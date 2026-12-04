@@ -298,7 +298,8 @@ export default function App() {
                   key={selectedDistrict.id}
                   districtId={selectedDistrict.id}
                   selectedDay={day}
-                  onSelectDay={setDay}
+                  // A stale forecast can offer a day the strip doesn't list; ignore it
+                  onSelectDay={(date) => days.includes(date) && setDay(date)}
                   signals={signals.data?.signals}
                 />
               </>

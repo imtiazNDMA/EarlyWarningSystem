@@ -6,6 +6,18 @@ export type ConditionKind = 'clear' | 'partly' | 'cloudy' | 'fog' | 'rain' | 'sn
 
 export type Condition = { kind: ConditionKind; label: string }
 
+// Blue-greys from clear to stormy, each light enough for 4.5:1 ink text;
+// severity hues stay reserved for hazard marks
+export const SHADE: Record<ConditionKind, string> = {
+  clear: '#e6f0f5',
+  partly: '#d2e2ea',
+  cloudy: '#b6c3ca',
+  fog: '#b3c0c6',
+  rain: '#82a6c0',
+  snow: '#9fbccb',
+  thunder: '#879dac',
+}
+
 /** What a WMO weather code, as Open-Meteo sends it, says about the day. */
 export function condition(code: number | null): Condition {
   if (code === null) return { kind: 'cloudy', label: 'Conditions not given' }
