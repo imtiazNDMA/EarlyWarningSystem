@@ -1,7 +1,9 @@
+import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import type { Signal } from '../../api/client'
 import { condition, hazardDays } from './weather'
+import { WeatherIcon } from './WeatherIcon'
 
 function signal(overrides: Partial<Signal>): Signal {
   return {
@@ -66,5 +68,34 @@ describe('hazardDays', () => {
     })
     expect(days.get('2026-12-09')).toEqual({ level: 'severe', hazards: ['strong_wind'] })
     expect(days.has('2026-12-06')).toBe(false)
+  })
+})
+
+describe('WeatherIcon', () => {
+  const kinds = ['clear', 'partly', 'cloudy', 'fog', 'rain', 'snow', 'thunder'] as const
+
+  it.each(kinds)('draws %s as a decorative, animated glyph', (kind) => {
+    const { container } = render(
+      <svg>
+        <WeatherIcon kind={kind} size={30} />
+      </svg>,
+    )
+    const icon = container.querySelector(`svg.wx.wx-${kind}`)
+    expect(icon).not.toBeNull()
+    expect(icon?.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it.each([
+    ['rain', '.wx-drop', 3],
+    ['snow', '.wx-flake', 3],
+    ['thunder', '.wx-bolt', 1],
+    ['clear', '.wx-rays', 1],
+  ] as const)('%s has its moving parts', (kind, part, count) => {
+    const { container } = render(
+      <svg>
+        <WeatherIcon kind={kind} size={30} />
+      </svg>,
+    )
+    expect(container.querySelectorAll(part)).toHaveLength(count)
   })
 })
