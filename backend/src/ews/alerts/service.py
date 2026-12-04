@@ -87,6 +87,9 @@ class Planned:
     # A draft still waiting for review, and what happens to it
     pending: Alert | None = None
     pending_action: Action = Action.NONE
+    # Older drafts still waiting for the same district and hazard; retired as
+    # duplicates of the newest
+    older_drafts: tuple[Alert, ...] = ()
 
     @property
     def key(self) -> tuple[str, str]:
@@ -134,9 +137,11 @@ async def plan_lifecycle(
         (a.district_id, a.hazard): a for a in current if a.status == "active"
     }
     # The newest draft awaiting review wins where several are waiting
-    pending_by_key = {
-        (a.district_id, a.hazard): a for a in current if a.status == "pending_review"
-    }
+    waiting: dict[tuple[str, str], list[Alert]] = {}
+    for alert in current:
+        if alert.status == "pending_review":
+            waiting.setdefault((alert.district_id, alert.hazard), []).append(alert)
+    pending_by_key = {key: drafts[-1] for key, drafts in waiting.items()}
     plan: list[Planned] = []
 
     for screened in screenings:
@@ -162,14 +167,17 @@ async def plan_lifecycle(
             )
             plan.append(
                 Planned(
-                    screened,
-                    hazard,
-                    decision.alert,
-                    existing,
-                    signal,
-                    today,
-                    pending,
-                    decision.draft,
+                    screened=screened,
+                    hazard=hazard,
+                    action=decision.alert,
+                    existing=existing,
+                    signal=signal,
+                    today=today,
+                    pending=pending,
+                    pending_action=decision.draft,
+                    older_drafts=tuple(
+                        waiting.get((screened.district_id, hazard), [])[:-1]
+                    ),
                 )
             )
     return plan
@@ -222,12 +230,15 @@ async def apply_plan(
         pending = planned.pending
         withdrawn = PENDING_ENDED_STATUS.get(planned.pending_action)
         replacing = planned.pending_action == Action.SUPERSEDE
+        ending = {draft.id: "superseded" for draft in planned.older_drafts}
         if pending and withdrawn and not (replacing and held):
+            ending[pending.id] = withdrawn
+        for draft_id, status in ending.items():
             # Only while it still waits: a reviewer may have decided it mid-cycle
             await session.execute(
                 update(Alert)
-                .where(Alert.id == pending.id, Alert.status == "pending_review")
-                .values(status=withdrawn, ended_at=now)
+                .where(Alert.id == draft_id, Alert.status == "pending_review")
+                .values(status=status, ended_at=now)
                 .execution_options(synchronize_session=False)
             )
 
