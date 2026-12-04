@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { api, type Forecast } from '../../api/client'
+import { api, type Forecast, type Signal } from '../../api/client'
 import { ForecastView } from './ForecastView'
 
 function useForecast(districtId: string) {
@@ -19,8 +19,15 @@ function useForecast(districtId: string) {
   })
 }
 
+type Props = {
+  districtId: string
+  selectedDay?: string
+  onSelectDay?: (day: string) => void
+  signals?: Signal[]
+}
+
 /** Loads and shows the forecast for one district. */
-export function ForecastSection({ districtId }: { districtId: string }) {
+export function ForecastSection({ districtId, selectedDay, onSelectDay, signals }: Props) {
   const forecast = useForecast(districtId)
 
   if (forecast.isPending) {
@@ -48,5 +55,12 @@ export function ForecastSection({ districtId }: { districtId: string }) {
     )
   }
 
-  return <ForecastView forecast={forecast.data} />
+  return (
+    <ForecastView
+      forecast={forecast.data}
+      selectedDay={selectedDay}
+      onSelectDay={onSelectDay}
+      signals={signals}
+    />
+  )
 }

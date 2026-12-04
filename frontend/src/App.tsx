@@ -294,7 +294,13 @@ export default function App() {
                   </div>
                 )}
                 {/* Keyed so the hovered day resets when another district is chosen */}
-                <ForecastSection key={selectedDistrict.id} districtId={selectedDistrict.id} />
+                <ForecastSection
+                  key={selectedDistrict.id}
+                  districtId={selectedDistrict.id}
+                  selectedDay={day}
+                  onSelectDay={setDay}
+                  signals={signals.data?.signals}
+                />
               </>
             )}
           </DistrictPanel>

@@ -1,8 +1,8 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import type { DailyForecast, Forecast } from '../../api/client'
+import type { DailyForecast, Forecast, Signal } from '../../api/client'
 import { ForecastView } from './ForecastView'
 
 function day(date: string, overrides: Partial<DailyForecast> = {}): DailyForecast {
@@ -32,8 +32,29 @@ function forecast(days: DailyForecast[], overrides: Partial<Forecast> = {}): For
   }
 }
 
+const WEEK = ['04', '05', '06', '07', '08', '09', '10'].map((d) => day(`2026-12-${d}`))
+
+function snowSignal(daysOver: string[]): Signal {
+  return {
+    district_id: 'lahore',
+    hazard: 'heavy_snow',
+    level: 'moderate',
+    onset: daysOver[0],
+    expires: daysOver[0],
+    metric: 'snowfall_cm',
+    unit: 'cm',
+    peak_value: 14.2,
+    peak_date: daysOver[0],
+    threshold: 10,
+    days_over: daysOver,
+    snapshot_id: 1,
+  }
+}
+
+const segment = (name: RegExp) => screen.getByRole('radio', { name })
+
 describe('ForecastView', () => {
-  it('reads out the first day until another is pointed at', async () => {
+  it('reads out the first day until another is pointed at', () => {
     render(
       <ForecastView
         forecast={forecast([
@@ -43,6 +64,9 @@ describe('ForecastView', () => {
             temperature_min_c: 22.3,
             precipitation_mm: 12.4,
             precipitation_probability_pct: 80,
+            snowfall_cm: 1.5,
+            wind_gusts_max_kmh: 64,
+            weather_code: 63,
           }),
         ])}
       />,
@@ -50,15 +74,64 @@ describe('ForecastView', () => {
 
     const readout = screen.getByTestId('forecast-readout')
     expect(readout).toHaveTextContent('Thu 8 Oct')
+    expect(readout).toHaveTextContent('Clear')
     expect(readout).toHaveTextContent('32° / 23°')
-    expect(readout).toHaveTextContent('0.0 mm')
+    expect(readout).toHaveTextContent('Rain 0.0 mm')
 
-    await userEvent.hover(screen.getByTestId('forecast-day-1'))
+    fireEvent.pointerEnter(segment(/^Fri 9 Oct/))
 
     expect(readout).toHaveTextContent('Fri 9 Oct')
+    expect(readout).toHaveTextContent('Rain')
     expect(readout).toHaveTextContent('28° / 22°')
-    expect(readout).toHaveTextContent('12.4 mm')
+    expect(readout).toHaveTextContent('Rain 12.4 mm')
+    expect(readout).toHaveTextContent('Snow 1.5 cm')
     expect(readout).toHaveTextContent('80% chance')
+    expect(readout).toHaveTextContent('Gusts 64 km/h')
+
+    fireEvent.pointerLeave(screen.getByRole('radiogroup'))
+
+    expect(readout).toHaveTextContent('Thu 8 Oct')
+  })
+
+  it('selects the map’s day and reports a new choice', async () => {
+    const onSelectDay = vi.fn()
+    render(
+      <ForecastView forecast={forecast(WEEK)} selectedDay="2026-12-05" onSelectDay={onSelectDay} />,
+    )
+
+    expect(segment(/^Sat 5 Dec/)).toHaveAttribute('aria-checked', 'true')
+
+    await userEvent.click(segment(/^Mon 7 Dec/))
+
+    expect(onSelectDay).toHaveBeenCalledWith('2026-12-07')
+  })
+
+  it('shows the first day when the map’s day is not in the forecast', () => {
+    render(<ForecastView forecast={forecast(WEEK)} selectedDay="2026-11-30" />)
+
+    expect(segment(/^Fri 4 Dec/)).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('forecast-readout')).toHaveTextContent('Fri 4 Dec')
+  })
+
+  it('keeps its own selection when nothing outside manages it', async () => {
+    render(<ForecastView forecast={forecast(WEEK)} />)
+
+    await userEvent.click(segment(/^Sun 6 Dec/))
+
+    expect(segment(/^Sun 6 Dec/)).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('names the hazards over a threshold on the day', () => {
+    render(
+      <ForecastView
+        forecast={forecast(WEEK)}
+        selectedDay="2026-12-05"
+        signals={[snowSignal(['2026-12-05']), snowSignal(['2026-12-20'])]}
+      />,
+    )
+
+    expect(screen.getByTestId('forecast-readout')).toHaveTextContent('Moderate heavy snow')
+    expect(segment(/^Fri 4 Dec/)).not.toHaveAccessibleName(/Moderate/)
   })
 
   it('offers the same values as a table', async () => {
@@ -66,35 +139,45 @@ describe('ForecastView', () => {
       <ForecastView
         forecast={forecast([
           day('2026-10-08'),
-          day('2026-10-09', { precipitation_mm: 12.4 }),
+          day('2026-10-09', { precipitation_mm: 12.4, snowfall_cm: 2, weather_code: 3 }),
         ])}
       />,
     )
 
     await userEvent.click(screen.getByText('Show as a table'))
 
-    const rows = within(screen.getByRole('table')).getAllByRole('row')
+    const table = screen.getByRole('table')
+    for (const header of ['Conditions', 'Snow cm', 'Chance %', 'Gusts km/h']) {
+      expect(within(table).getByRole('columnheader', { name: header })).toBeInTheDocument()
+    }
+    const rows = within(table).getAllByRole('row')
     expect(rows).toHaveLength(3)
     expect(rows[2]).toHaveTextContent('Fri 9 Oct')
+    expect(rows[2]).toHaveTextContent('Overcast')
     expect(rows[2]).toHaveTextContent('32')
     expect(rows[2]).toHaveTextContent('23')
     expect(rows[2]).toHaveTextContent('12.4')
+    expect(rows[2]).toHaveTextContent('2.0')
   })
 
-  it('says so when no rain is forecast', () => {
-    render(<ForecastView forecast={forecast([day('2026-10-08'), day('2026-10-09')])} />)
-
-    expect(screen.getByText('No rain forecast')).toBeInTheDocument()
-  })
-
-  it('shows a dash for a missing value', () => {
+  it('shows a dash for a missing value', async () => {
     render(
       <ForecastView
-        forecast={forecast([day('2026-10-08', { precipitation_mm: null })])}
+        forecast={forecast([
+          day('2026-10-08', {
+            precipitation_mm: null,
+            temperature_max_c: null,
+            temperature_min_c: null,
+          }),
+        ])}
       />,
     )
 
-    expect(screen.getByTestId('forecast-readout')).toHaveTextContent('– mm')
+    const readout = screen.getByTestId('forecast-readout')
+    expect(readout).toHaveTextContent('Rain – mm')
+    expect(readout).toHaveTextContent('– / –')
+    await userEvent.click(screen.getByText('Show as a table'))
+    expect(within(screen.getByRole('table')).getAllByRole('row')[1]).toHaveTextContent('–')
   })
 
   it('warns when the forecast is an older one', () => {
