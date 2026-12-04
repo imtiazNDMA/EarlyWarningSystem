@@ -24,7 +24,8 @@ class Alert(Base):
 
     Alerts are records. What an alert says never changes after it is issued;
     when conditions change it is ended (``status`` and ``ended_at``) and, where
-    needed, a new alert that points back to it is issued.
+    needed, a new alert that points back to it is issued. A cycle writes
+    drafts; only a reviewer's approval makes one active (ADR 0003).
     """
 
     __tablename__ = "alerts"
@@ -54,10 +55,26 @@ class Alert(Base):
     # Values that justify the alert, each pointing at a source snapshot:
     # snapshot_id, metric, unit, date, value, threshold
     evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
-    # active, superseded, cancelled, expired or held
+    # pending_review, revision_requested, rejected or held for a draft;
+    # active once a reviewer approves it, then superseded, cancelled or expired
     status: Mapped[str] = mapped_column(String(20))
     # Why a held alert was not published; null for every other status
     held_reasons: Mapped[list[str] | None] = mapped_column(JSONB)
     issued_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     supersedes_id: Mapped[int | None] = mapped_column(ForeignKey("alerts.id"))
+
+
+class AlertReview(Base):
+    """A reviewer's decision on a draft. The table refuses updates and deletes."""
+
+    __tablename__ = "alert_reviews"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id"), index=True)
+    reviewer_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    # approve, reject or request_revision
+    action: Mapped[str] = mapped_column(String(20))
+    reason_category: Mapped[str | None] = mapped_column(String(30))
+    reason: Mapped[str | None] = mapped_column(Text)
+    at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))

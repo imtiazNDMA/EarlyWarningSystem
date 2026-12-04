@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.air_quality.service import ingest_all_air_quality
+from ews.alerts.review import open_revision_notes
 from ews.alerts.service import (
     Authored,
     Planned,
@@ -464,6 +465,8 @@ class _Cycle:
         if gateway is None:
             return {"drafted": 0}
         drafted = held = 0
+        # Drafts a reviewer sent back are redrafted with their note
+        notes = await open_revision_notes(self._session)
         async with self._recorder.step("draft_alerts") as outcome:
             for planned in await self._planned():
                 assessment = self._assessments.get(planned.key)
@@ -481,6 +484,7 @@ class _Cycle:
                     assessment.urgency,
                     assessment.certainty,
                     max_revisions=self._settings.drafter_max_revisions,
+                    reviewer_note=notes.get(planned.key),
                 )
                 if wording is not None:
                     self._authored[planned.key] = wording

@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.alerts.models import Alert
-from tests.conftest import ADMIN_TOKEN, RECORDED_FORECAST, Upstream
+from tests.conftest import ADMIN_TOKEN, RECORDED_FORECAST, Upstream, approve_drafts
 
 ADMIN = {"X-Admin-Token": ADMIN_TOKEN}
 LAHORE_LAT = "31.461437162052533"
@@ -44,6 +44,7 @@ async def run_cycle(
     upstream.payload_for = answer
     response = await client.post("/api/runs", headers=ADMIN)
     assert response.json()["status"] == "succeeded"
+    await approve_drafts(client)
 
 
 async def alerts(client: AsyncClient, **params: str) -> list[dict[str, Any]]:

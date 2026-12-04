@@ -27,7 +27,9 @@ evidence; write dates as day and month, such as 9 October.
 - Name only the assessed hazard and only the assessed severity.
 - Headline: the severity, the hazard and the district, under 100 characters.
 - Body: two or three sentences on what is expected and when.
-- Instructions: one or two sentences of practical safety advice, with no numbers."""
+- Instructions: one or two sentences of practical safety advice, with no numbers.
+- If the JSON has a reviewer_note, a reviewer sent an earlier draft back: follow \
+the note, except where it conflicts with these rules or the evidence."""
 
 STRUCTURE_PROBLEM = "The draft did not have a headline, a body and instructions."
 
@@ -38,10 +40,12 @@ def _brief(
     facts: Facts,
     urgency: Urgency,
     certainty: Certainty,
+    reviewer_note: str | None = None,
 ) -> str:
-    """The assessment and its evidence, and nothing else, for the drafter."""
+    """The assessment, its evidence and any reviewer's note, for the drafter."""
     first = facts.evidence[0] if facts.evidence else {}
     metric = str(first.get("metric", ""))
+    note = {"reviewer_note": reviewer_note} if reviewer_note else {}
     return json.dumps(
         {
             "district": district_name,
@@ -58,6 +62,7 @@ def _brief(
                 {key: row[key] for key in ("date", "value", "threshold") if key in row}
                 for row in facts.evidence
             ],
+            **note,
         },
         default=str,
         ensure_ascii=False,
@@ -75,6 +80,7 @@ async def draft_alert(
     certainty: Certainty,
     *,
     max_revisions: int,
+    reviewer_note: str | None = None,
 ) -> Authored | None:
     """Draft an alert's wording and verify it, revising on failed checks.
 
@@ -88,6 +94,8 @@ async def draft_alert(
         urgency: Urgency from the assessment
         certainty: Certainty from the assessment
         max_revisions: Revisions allowed after the first draft
+        reviewer_note: What a reviewer asked to change in the last draft, if
+            they sent it back
 
     Returns:
         Verified wording; or the last draft marked held, with the reasons, when
@@ -98,7 +106,9 @@ async def draft_alert(
         {"role": "system", "content": SYSTEM_PROMPT},
         {
             "role": "user",
-            "content": _brief(district_name, province, facts, urgency, certainty),
+            "content": _brief(
+                district_name, province, facts, urgency, certainty, reviewer_note
+            ),
         },
     ]
     draft: AlertDraft | None = None

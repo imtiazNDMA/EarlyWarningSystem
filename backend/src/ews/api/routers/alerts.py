@@ -15,7 +15,16 @@ from ews.screening.rules import Level
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
 
-AlertStatus = Literal["active", "superseded", "cancelled", "expired", "held"]
+AlertStatus = Literal[
+    "pending_review",
+    "revision_requested",
+    "rejected",
+    "held",
+    "active",
+    "superseded",
+    "cancelled",
+    "expired",
+]
 
 
 class EvidenceOut(BaseModel):
@@ -108,7 +117,8 @@ async def alerts(
     issued_until: Annotated[dt.datetime | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[AlertOut]:
-    """Alerts, newest first. With no filters this is the full alert history."""
+    """Approved alerts, newest first. With no filters this is the full public
+    history; drafts awaiting or failing review are never listed."""
     rows = await list_alerts(
         session,
         status=status,
@@ -131,7 +141,7 @@ async def alerts(
     responses={status.HTTP_404_NOT_FOUND: {"description": "Unknown alert"}},
 )
 async def alert_detail(alert_id: int, session: SessionDep) -> AlertDetail:
-    """One alert with its evidence."""
+    """One approved alert with its evidence. A draft is unknown here."""
     found = await get_alert(session, alert_id)
     if found is None:
         raise HTTPException(

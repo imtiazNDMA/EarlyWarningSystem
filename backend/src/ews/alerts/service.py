@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.alerts.lifecycle import (
@@ -18,16 +18,21 @@ from ews.alerts.lifecycle import (
     decide,
     urgency,
 )
-from ews.alerts.models import Alert
+from ews.alerts.models import Alert, AlertReview
 from ews.alerts.text import AlertText, write_alert_text
 from ews.districts.models import District
 from ews.screening.rules import DailyValue, Signal
 
+# A superseded alert is ended when a reviewer approves its replacement
 ENDED_STATUS = {
-    Action.SUPERSEDE: "superseded",
     Action.CANCEL: "cancelled",
     Action.EXPIRE: "expired",
 }
+
+# An alert the public may see: one a reviewer approved
+APPROVED = exists().where(
+    AlertReview.alert_id == Alert.id, AlertReview.action == "approve"
+)
 
 
 @dataclass(frozen=True)
@@ -156,8 +161,10 @@ async def apply_plan(
         plan: Decisions from ``plan_lifecycle``
         authored: Wording by district and hazard for the alerts being written;
             an alert with none gets rule-based wording, in English alone.
-            Wording that is held is stored as a held alert, and the alert it
-            would have replaced stays active.
+            New alerts are drafts awaiting review, or held when their
+            wording failed its checks; either way the alert they would
+            replace stays active. A draft written for a district and hazard
+            closes any revision request open for them.
 
     Returns:
         How many times each action was taken
@@ -180,6 +187,15 @@ async def apply_plan(
         if signal is None or not planned.needs_text:
             continue
         screened = planned.screened
+        if not held:
+            for asked in await session.scalars(
+                select(Alert).where(
+                    Alert.district_id == screened.district_id,
+                    Alert.hazard == planned.hazard,
+                    Alert.status == "revision_requested",
+                )
+            ):
+                asked.status = "superseded"
         if wording is None:
             wording = Authored(
                 write_alert_text(signal, names[screened.district_id]), "rules"
@@ -209,7 +225,7 @@ async def apply_plan(
                 instructions_ur=wording.urdu.instructions if wording.urdu else None,
                 generated_by=wording.generated_by,
                 evidence=evidence_for(signal, screened),
-                status="held" if held else "active",
+                status="held" if held else "pending_review",
                 held_reasons=wording.held_reasons,
                 issued_at=now,
                 # A held alert replaces nothing
@@ -237,15 +253,24 @@ async def list_alerts(
     district_id: str | None = None,
     issued_since: dt.datetime | None = None,
     issued_until: dt.datetime | None = None,
+    approved_only: bool = True,
+    oldest_first: bool = False,
     limit: int = 100,
 ) -> Sequence[tuple[Alert, District]]:
-    """Alerts with their districts, newest first, narrowed by any filter given."""
+    """Alerts with their districts, narrowed by any filter given.
+
+    Newest first unless ``oldest_first``. With ``approved_only``, the default,
+    only alerts a reviewer approved: never a draft.
+    """
+    order = Alert.issued_at.asc() if oldest_first else Alert.issued_at.desc()
     statement = (
         select(Alert, District)
         .join(District, District.id == Alert.district_id)
-        .order_by(Alert.issued_at.desc(), Alert.id.desc())
+        .order_by(order, Alert.id.asc() if oldest_first else Alert.id.desc())
         .limit(limit)
     )
+    if approved_only:
+        statement = statement.where(APPROVED)
     if status is not None:
         statement = statement.where(Alert.status == status)
     if province is not None:
@@ -265,16 +290,20 @@ async def list_alerts(
 
 
 async def get_alert(
-    session: AsyncSession, alert_id: int
+    session: AsyncSession, alert_id: int, *, approved_only: bool = True
 ) -> tuple[Alert, District, int | None] | None:
-    """One alert, its district, and the id of the alert that replaced it."""
-    row = (
-        await session.execute(
-            select(Alert, District)
-            .join(District, District.id == Alert.district_id)
-            .where(Alert.id == alert_id)
-        )
-    ).first()
+    """One alert, its district, and the id of the alert that replaced it.
+
+    With ``approved_only``, the default, a draft is treated as unknown.
+    """
+    statement = (
+        select(Alert, District)
+        .join(District, District.id == Alert.district_id)
+        .where(Alert.id == alert_id)
+    )
+    if approved_only:
+        statement = statement.where(APPROVED)
+    row = (await session.execute(statement)).first()
     if row is None:
         return None
     alert, district = row

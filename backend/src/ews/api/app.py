@@ -15,6 +15,7 @@ from ews.api.routers import (
     districts,
     forecasts,
     health,
+    review,
 )
 from ews.core.db import create_engine, create_session_factory
 from ews.core.logging import configure_logging
@@ -73,4 +74,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(cycles.router, prefix="/api")
     app.include_router(alerts.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
+    app.include_router(review.router, prefix="/api")
     return app
