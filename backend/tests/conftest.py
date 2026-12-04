@@ -183,6 +183,33 @@ async def _no_wait(_seconds: float) -> None:
 NO_WAIT = RetryPolicy(sleep=_no_wait)
 
 
+def _recorded_hourly() -> dict[str, Any]:
+    """48 plausible hours for Lahore from 8 Oct 2026, daylight 07:00-17:00."""
+    hours = range(48)
+    return {
+        "latitude": 31.46,
+        "longitude": 74.36,
+        "hourly": {
+            "time": [f"2026-10-{8 + h // 24:02d}T{h % 24:02d}:00" for h in hours],
+            "temperature_2m": [24.0 + 6 * ((h % 24) in range(10, 17)) for h in hours],
+            "precipitation": [0.4 if (h % 24) in (15, 16) else 0.0 for h in hours],
+            "snowfall": [0.0 for _ in hours],
+            "precipitation_probability": [
+                60 if (h % 24) in (15, 16) else 5 for h in hours
+            ],
+            "weather_code": [61 if (h % 24) in (15, 16) else 1 for h in hours],
+            "cloud_cover": [80 if (h % 24) in (14, 15, 16, 17) else 10 for h in hours],
+            "wind_speed_10m": [8.0 for _ in hours],
+            "wind_direction_10m": [270 for _ in hours],
+            "wind_gusts_10m": [18.0 for _ in hours],
+            "is_day": [1 if 7 <= (h % 24) < 17 else 0 for h in hours],
+        },
+    }
+
+
+RECORDED_HOURLY: dict[str, Any] = _recorded_hourly()
+
+
 class Upstream:
     """Stand-in for Open-Meteo: counts calls and can be told how to answer."""
 
@@ -206,10 +233,13 @@ class Upstream:
         if self.failing or self.calls == self.fail_on_call or failing_from:
             body = {"error": True, "reason": "unavailable"}
             return httpx.Response(503, json=body)
+        recorded = (
+            RECORDED_HOURLY if "hourly" in request.url.params else RECORDED_FORECAST
+        )
         latitudes = request.url.params["latitude"].split(",")
         longitudes = request.url.params["longitude"].split(",")
         payloads = [
-            self.payload_for(lat, lon) if self.payload_for else RECORDED_FORECAST
+            self.payload_for(lat, lon) if self.payload_for else recorded
             for lat, lon in zip(latitudes, longitudes, strict=True)
         ]
         # Open-Meteo sends a bare object for one location, a list for several

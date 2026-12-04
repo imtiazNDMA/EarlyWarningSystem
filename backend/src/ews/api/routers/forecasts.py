@@ -7,9 +7,14 @@ from pydantic import BaseModel
 
 from ews.api.dependencies import ForecastClientDep, SessionDep, SettingsDep
 from ews.districts.models import District
-from ews.forecasts.service import current_forecast_snapshot
+from ews.forecasts.service import current_forecast_snapshot, current_hourly_snapshot
 from ews.sources.errors import SourceError
-from ews.sources.open_meteo import DailyForecast, parse_daily
+from ews.sources.open_meteo import (
+    DailyForecast,
+    HourlyForecast,
+    parse_daily,
+    parse_hourly,
+)
 
 router = APIRouter(prefix="/districts", tags=["forecasts"])
 
@@ -23,6 +28,28 @@ class ForecastOut(BaseModel):
     # True when the source could not be reached and an older forecast is shown
     stale: bool
     days: list[DailyForecast]
+
+
+class HourlyForecastOut(BaseModel):
+    """Hourly forecast for a district, with where and when it came from."""
+
+    district_id: str
+    source: str
+    fetched_at: dt.datetime
+    # True when the source could not be reached and an older forecast is shown
+    stale: bool
+    # Local Pakistan time, as the source sends it
+    hours: list[HourlyForecast]
+
+
+async def _district(session: SessionDep, district_id: str) -> District:
+    district = await session.get(District, district_id)
+    if district is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Unknown district: {district_id}",
+        )
+    return district
 
 
 @router.get(
@@ -41,12 +68,7 @@ async def district_forecast(
     client: ForecastClientDep,
 ) -> ForecastOut:
     """Latest daily forecast for a district, refreshed when it is too old."""
-    district = await session.get(District, district_id)
-    if district is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Unknown district: {district_id}",
-        )
+    district = await _district(session, district_id)
 
     try:
         snapshot, stale = await current_forecast_snapshot(
@@ -72,4 +94,49 @@ async def district_forecast(
         fetched_at=snapshot.fetched_at,
         stale=stale,
         days=parse_daily(snapshot.payload),
+    )
+
+
+@router.get(
+    "/{district_id}/forecast/hourly",
+    responses={
+        status.HTTP_404_NOT_FOUND: {"description": "Unknown district"},
+        status.HTTP_502_BAD_GATEWAY: {
+            "description": "Forecast source unavailable and nothing stored"
+        },
+    },
+)
+async def district_hourly_forecast(
+    district_id: str,
+    session: SessionDep,
+    settings: SettingsDep,
+    client: ForecastClientDep,
+) -> HourlyForecastOut:
+    """Latest hourly forecast for a district, fetched when someone asks for it."""
+    district = await _district(session, district_id)
+
+    try:
+        snapshot, stale = await current_hourly_snapshot(
+            session,
+            client,
+            district,
+            max_age=dt.timedelta(seconds=settings.forecast_max_age_seconds),
+            days=settings.forecast_days,
+        )
+    except SourceError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=(
+                "The forecast source is unavailable and no earlier hourly forecast "
+                "is stored for this district."
+            ),
+        ) from error
+    await session.commit()
+
+    return HourlyForecastOut(
+        district_id=district.id,
+        source=snapshot.source,
+        fetched_at=snapshot.fetched_at,
+        stale=stale,
+        hours=parse_hourly(snapshot.payload),
     )

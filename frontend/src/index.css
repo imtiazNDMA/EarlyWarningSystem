@@ -131,7 +131,7 @@
 .wx-drift { animation: wx-drift 4s ease-in-out infinite; }
 .wx-drop { stroke: #2f6da8; animation: hz-fall 0.9s linear infinite; animation-delay: calc(var(--i) * -0.3s); }
 .wx-flake { fill: #8fb3c4; stroke: var(--color-signal); stroke-width: 0.6; animation: hz-drift 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * -0.8s); }
-.wx-fog { animation: wx-slide 3s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -0.7s); }
+.wx-mist { animation: wx-slide 3s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -0.7s); }
 .wx-bolt { fill: var(--color-ink); stroke: none; animation: wx-flash 2.2s steps(1) infinite; }
 
 @keyframes wx-drift { 50% { transform: translateX(2px); } }
@@ -140,4 +140,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .wx * { animation: none !important; }
+}
+
+/* Hourly cloud ceiling: rain streaks and snowflakes falling from the cloud base */
+.cc-drop { stroke: #1f5a90; stroke-width: 1.6; stroke-linecap: round; animation: cc-fall 1s linear infinite; animation-delay: calc(var(--i) * -0.25s); }
+.cc-flake { fill: white; stroke: var(--color-signal); stroke-width: 0.7; animation: cc-snow 2.6s linear infinite; animation-delay: calc(var(--i) * -0.5s); }
+@keyframes cc-fall { from { transform: translateY(0); opacity: 1; } to { transform: translateY(70px); opacity: 0; } }
+@keyframes cc-snow { 0% { transform: translate(0, 0); opacity: 1; } 50% { transform: translate(3px, 40px); } 100% { transform: translate(-2px, 80px); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-drop, .cc-flake { animation: none !important; }
 }

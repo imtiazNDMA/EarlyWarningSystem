@@ -2,11 +2,9 @@ import { useCallback, useMemo, useState } from 'react'
 
 import type { Alert, District } from './api/client'
 import { AirQualityLegend } from './features/air-quality/AirQualityLegend'
-import { AirQualityView } from './features/air-quality/AirQualityView'
 import { useAirQuality } from './features/air-quality/queries'
 import { AlertFeed } from './features/alerts/AlertFeed'
 import { AlertLegend } from './features/alerts/AlertLegend'
-import { AlertList } from './features/alerts/AlertList'
 import {
   airQualityAlerts,
   alertsByDistrict,
@@ -17,6 +15,7 @@ import {
 import { useActiveAlerts, useAlertHistory } from './features/alerts/queries'
 import { DistrictMap, type MapFocus } from './features/districts/DistrictMap'
 import { DistrictPanel } from './features/districts/DistrictPanel'
+import { DistrictSummary } from './features/districts/DistrictSummary'
 import { DistrictPicker } from './features/districts/DistrictPicker'
 import { useDistrictBoundaries, useDistricts } from './features/districts/queries'
 import { ForecastSection } from './features/forecast/ForecastSection'
@@ -264,7 +263,7 @@ export default function App() {
       )}
 
       {runsOpen && (
-        <div className="absolute inset-x-3 bottom-9 z-10 md:inset-x-auto md:bottom-auto md:right-3 md:top-3 md:w-80">
+        <div className="absolute inset-x-3 bottom-9 z-10 md:inset-x-auto md:bottom-auto md:right-3 md:top-3 md:w-96">
           <RunsPanel
             districts={districts.data ?? []}
             selectedRunId={selectedRunId}
@@ -275,7 +274,7 @@ export default function App() {
       )}
 
       {boundaries.data && !runsOpen && (
-        <div className="absolute inset-x-3 bottom-9 z-10 md:inset-x-auto md:bottom-auto md:right-3 md:top-3 md:w-80">
+        <div className="absolute inset-x-3 bottom-9 z-10 md:inset-x-auto md:bottom-auto md:right-3 md:top-3 md:w-96">
           <DistrictPanel
             boundary={selectedBoundary}
             district={selectedDistrict}
@@ -283,16 +282,12 @@ export default function App() {
           >
             {selectedDistrict && (
               <>
-                <AirQualityView value={airQualityByDistrict.get(selectedDistrict.id)} />
-                {activeAlerts.data && (
-                  <div className="mb-4 border-b border-line/30 pb-4">
-                    <h3 className="type-label mb-3 text-ink/60">Active alerts</h3>
-                    <AlertList
-                      alerts={byDistrict.get(selectedDistrict.id) ?? []}
-                      onOpenRun={openRun}
-                    />
-                  </div>
-                )}
+                <DistrictSummary
+                  alerts={activeAlerts.data && (byDistrict.get(selectedDistrict.id) ?? [])}
+                  alertsFailed={activeAlerts.isError}
+                  airQuality={airQualityByDistrict.get(selectedDistrict.id)}
+                  onOpenRun={openRun}
+                />
                 {/* Keyed so the hovered day resets when another district is chosen */}
                 <ForecastSection
                   key={selectedDistrict.id}

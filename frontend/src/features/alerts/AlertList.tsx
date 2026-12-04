@@ -17,7 +17,7 @@ function period(alert: Alert): string {
 }
 
 /** Opens the monitoring run that produced an alert. */
-type OpenRun = (runId: number) => void
+export type OpenRun = (runId: number) => void
 
 function EvidenceTable({ alert, onOpenRun }: { alert: Alert; onOpenRun?: OpenRun }) {
   return (

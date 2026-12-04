@@ -73,24 +73,26 @@ describe('ForecastView', () => {
     )
 
     const readout = screen.getByTestId('forecast-readout')
-    expect(readout).toHaveTextContent('Thu 8 Oct')
-    expect(readout).toHaveTextContent('Clear')
     expect(readout).toHaveTextContent('32° / 23°')
-    expect(readout).toHaveTextContent('Rain 0.0 mm')
+    expect(readout).toHaveTextContent('High / low')
+    expect(readout).toHaveTextContent('10%')
+    expect(readout).toHaveTextContent('Chance')
+    expect(readout).toHaveTextContent('Gusts km/h')
+    expect(readout).not.toHaveTextContent('cm snow')
 
     fireEvent.pointerEnter(segment(/^Fri 9 Oct/))
 
-    expect(readout).toHaveTextContent('Fri 9 Oct')
-    expect(readout).toHaveTextContent('Rain')
     expect(readout).toHaveTextContent('28° / 22°')
-    expect(readout).toHaveTextContent('Rain 12.4 mm')
-    expect(readout).toHaveTextContent('Snow 1.5 cm')
-    expect(readout).toHaveTextContent('80% chance')
-    expect(readout).toHaveTextContent('Gusts 64 km/h')
+    expect(readout).toHaveTextContent('12.4')
+    expect(readout).toHaveTextContent('1.5 cm snow')
+    expect(readout).toHaveTextContent('80%')
+    expect(readout).toHaveTextContent('64')
+    // Rain and snow are never added together
+    expect(readout).not.toHaveTextContent('13.9')
 
     fireEvent.pointerLeave(screen.getByRole('radiogroup'))
 
-    expect(readout).toHaveTextContent('Thu 8 Oct')
+    expect(readout).toHaveTextContent('32° / 23°')
   })
 
   it('selects the map’s day and reports a new choice', async () => {
@@ -110,7 +112,6 @@ describe('ForecastView', () => {
     render(<ForecastView forecast={forecast(WEEK)} selectedDay="2026-11-30" />)
 
     expect(segment(/^Fri 4 Dec/)).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByTestId('forecast-readout')).toHaveTextContent('Fri 4 Dec')
   })
 
   it('keeps its own selection when nothing outside manages it', async () => {
@@ -130,7 +131,7 @@ describe('ForecastView', () => {
       />,
     )
 
-    expect(screen.getByTestId('forecast-readout')).toHaveTextContent('Moderate heavy snow')
+    expect(screen.getByText('Moderate heavy snow')).toBeInTheDocument()
     expect(segment(/^Fri 4 Dec/)).not.toHaveAccessibleName(/Moderate/)
   })
 
@@ -174,8 +175,8 @@ describe('ForecastView', () => {
     )
 
     const readout = screen.getByTestId('forecast-readout')
-    expect(readout).toHaveTextContent('Rain – mm')
     expect(readout).toHaveTextContent('– / –')
+    expect(readout).toHaveTextContent('–mm')
     await userEvent.click(screen.getByText('Show as a table'))
     expect(within(screen.getByRole('table')).getAllByRole('row')[1]).toHaveTextContent('–')
   })
@@ -193,5 +194,27 @@ describe('ForecastView', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'The forecast source cannot be reached. This forecast was fetched on',
     )
+  })
+
+  it('credits Open-Meteo beside the figures and keeps the fetch time in the table', async () => {
+    render(<ForecastView forecast={forecast([day('2026-10-08')])} />)
+
+    expect(screen.getByRole('link', { name: 'Open-Meteo.com' })).toHaveAttribute(
+      'href',
+      'https://open-meteo.com/',
+    )
+    expect(screen.getByText(/Open-Meteo forecast, fetched/)).not.toBeVisible()
+    await userEvent.click(screen.getByText('Show as a table'))
+    expect(screen.getByText(/Open-Meteo forecast, fetched/)).toBeVisible()
+  })
+
+  it('shows what it is given under the day, above the footer', () => {
+    render(
+      <ForecastView forecast={forecast([day('2026-10-08')])}>
+        <p>Hour by hour here</p>
+      </ForecastView>,
+    )
+
+    expect(screen.getByText('Hour by hour here')).toBeInTheDocument()
   })
 })

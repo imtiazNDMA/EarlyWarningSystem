@@ -115,7 +115,7 @@ export function WeekWheel({ days, selected, onSelect, onPreview, hazards }: Prop
               />
               <g pointerEvents="none">
                 <WeatherIcon kind={kind} size={24} x={ix - 12} y={iy - 15} />
-                <text x={ix} y={iy + 18} textAnchor="middle" className="fill-ink font-mono text-[8.5px]">
+                <text x={ix} y={iy + 18} textAnchor="middle" className="fill-ink font-mono text-[9.5px]">
                   {degrees(day.temperature_max_c)}
                 </text>
               </g>
@@ -125,7 +125,7 @@ export function WeekWheel({ days, selected, onSelect, onPreview, hazards }: Prop
               y={ty + 3}
               textAnchor="middle"
               pointerEvents="none"
-              className={`fill-ink text-[9px] ${isSelected ? 'font-bold' : 'font-medium'}`}
+              className={`fill-ink text-[10px] ${isSelected ? 'font-bold' : 'font-medium'}`}
             >
               {day.date === today ? 'Today' : weekday(day.date)}
             </text>

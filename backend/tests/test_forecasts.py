@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.forecasts.service import ingest_all_forecasts, store_snapshot
 from ews.sources.models import SourceSnapshot
-from ews.sources.open_meteo import SOURCE, OpenMeteoForecastClient
-from tests.conftest import RECORDED_FORECAST, Upstream
+from ews.sources.open_meteo import HOURLY_SOURCE, SOURCE, OpenMeteoForecastClient
+from tests.conftest import RECORDED_FORECAST, RECORDED_HOURLY, Upstream
 
 LAHORE_PAYLOAD = RECORDED_FORECAST
 
@@ -105,6 +105,111 @@ class TestDistrictForecast:
         self, client: AsyncClient, upstream: Upstream
     ) -> None:
         response = await client.get("/api/districts/atlantis/forecast")
+
+        assert response.status_code == 404
+        assert upstream.calls == 0
+
+
+class TestDistrictHourlyForecast:
+    """Test cases for GET /api/districts/{id}/forecast/hourly"""
+
+    URL = "/api/districts/lahore/forecast/hourly"
+
+    @pytest.mark.usefixtures("upstream")
+    async def test_fetches_and_returns_hours(self, client: AsyncClient) -> None:
+        response = await client.get(self.URL)
+
+        body = response.json()
+        assert response.status_code == 200
+        assert body["district_id"] == "lahore"
+        assert body["source"] == "open-meteo-hourly"
+        assert body["stale"] is False
+        assert len(body["hours"]) == 48
+        assert body["hours"][15] == {
+            "time": "2026-10-08T15:00:00",
+            "temperature_c": 30.0,
+            "precipitation_mm": 0.4,
+            "snowfall_cm": 0.0,
+            "precipitation_probability_pct": 60.0,
+            "weather_code": 61,
+            "cloud_cover_pct": 80.0,
+            "wind_speed_kmh": 8.0,
+            "wind_direction_deg": 270.0,
+            "wind_gusts_kmh": 18.0,
+            "is_day": True,
+        }
+
+    async def test_asks_only_for_hourly_values(
+        self, client: AsyncClient, upstream: Upstream
+    ) -> None:
+        await client.get(self.URL)
+
+        params = upstream.requests[0].url.params
+        assert "hourly" in params
+        assert "daily" not in params
+
+    @pytest.mark.usefixtures("upstream")
+    async def test_stored_as_its_own_snapshot(
+        self, client: AsyncClient, db_session: AsyncSession
+    ) -> None:
+        await client.get(self.URL)
+
+        snapshot = (await db_session.scalars(select(SourceSnapshot))).one()
+        assert snapshot.source == HOURLY_SOURCE
+        assert snapshot.payload == RECORDED_HOURLY
+
+    async def test_recent_snapshot_is_reused(
+        self, client: AsyncClient, upstream: Upstream
+    ) -> None:
+        await client.get(self.URL)
+        await client.get(self.URL)
+
+        assert upstream.calls == 1
+
+    async def test_daily_snapshot_is_not_mistaken_for_hourly(
+        self, client: AsyncClient, upstream: Upstream, db_session: AsyncSession
+    ) -> None:
+        now = datetime.now(UTC)
+        await store_snapshot(db_session, "lahore", SOURCE, LAHORE_PAYLOAD, now)
+
+        response = await client.get(self.URL)
+
+        assert upstream.calls == 1
+        assert len(response.json()["hours"]) == 48
+
+    async def test_old_snapshot_is_served_when_the_source_is_down(
+        self, client: AsyncClient, upstream: Upstream, db_session: AsyncSession
+    ) -> None:
+        yesterday = datetime.now(UTC) - timedelta(days=1)
+        await store_snapshot(
+            db_session, "lahore", HOURLY_SOURCE, RECORDED_HOURLY, yesterday
+        )
+        upstream.failing = True
+
+        response = await client.get(self.URL)
+
+        body = response.json()
+        assert response.status_code == 200
+        assert body["stale"] is True
+        assert datetime.fromisoformat(body["fetched_at"]) == yesterday
+
+    async def test_source_down_with_no_snapshot_is_a_bad_gateway(
+        self, client: AsyncClient, upstream: Upstream
+    ) -> None:
+        upstream.failing = True
+
+        response = await client.get(self.URL)
+
+        assert response.status_code == 502
+        assert response.json() == {
+            "detail": "The forecast source is unavailable and no earlier hourly "
+            "forecast is stored for this district."
+        }
+
+    async def test_unknown_district_is_not_found(
+        self, client: AsyncClient, upstream: Upstream
+    ) -> None:
+        response = await client.get("/api/districts/atlantis/forecast/hourly")
 
         assert response.status_code == 404
         assert upstream.calls == 0

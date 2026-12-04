@@ -40,7 +40,7 @@ const GLYPHS: Record<ConditionKind, () => React.ReactNode> = {
   cloudy: () => <Cloud />,
   fog: () =>
     [14, 19, 24].map((y, i) => (
-      <line key={i} className="wx-fog" style={stagger(i)} x1={7 + i * 2} y1={y} x2={29 - i * 2} y2={y} />
+      <line key={i} className="wx-mist" style={stagger(i)} x1={7 + i * 2} y1={y} x2={29 - i * 2} y2={y} />
     )),
   rain: () => (
     <>
