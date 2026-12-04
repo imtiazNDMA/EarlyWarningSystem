@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { usePage } from './route'
 
 afterEach(() => {
-  window.location.hash = ''
+  window.history.pushState(null, '', '/')
 })
 
 describe('usePage', () => {
@@ -18,5 +18,16 @@ describe('usePage', () => {
     })
 
     expect(result.current).toBe('review')
+  })
+
+  it('is the monitoring page at /monitoring', () => {
+    const { result } = renderHook(() => usePage())
+
+    act(() => {
+      window.history.pushState(null, '', '/monitoring')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+
+    expect(result.current).toBe('monitoring')
   })
 })

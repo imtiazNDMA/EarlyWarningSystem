@@ -248,6 +248,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/monitoring/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Overview
+         * @description API, database, model, schedule and cycle states, each independently.
+         */
+        get: operations["overview_api_monitoring_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/review/alerts/{alert_id}": {
         parameters: {
             query?: never;
@@ -768,6 +788,23 @@ export interface components {
             /** Overdue */
             overdue: boolean;
         };
+        /** CyclesPanel */
+        CyclesPanel: {
+            /** Failures Last 24H */
+            failures_last_24h: number;
+            last_run: components["schemas"]["RunOut"] | null;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Recent */
+            recent: components["schemas"]["RunOut"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "failing" | "stale" | "no_samples" | "unavailable";
+            /** Summary */
+            summary: string;
+        };
         /**
          * DailyForecast
          * @description One day of forecast for one location. Missing values are None.
@@ -1025,6 +1062,21 @@ export interface components {
             /** Stale */
             stale: boolean;
         };
+        /** MonitoringOverview */
+        MonitoringOverview: {
+            api: components["schemas"]["Panel"];
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Cycles */
+            cycles: components["schemas"]["CyclesPanel"] | components["schemas"]["Panel"];
+            database: components["schemas"]["Panel"];
+            model: components["schemas"]["Panel"];
+            /** Schedule */
+            schedule: components["schemas"]["SchedulePanel"] | components["schemas"]["Panel"];
+        };
         /**
          * NewUser
          * @description An account for an admin to create.
@@ -1039,6 +1091,19 @@ export interface components {
             role: "viewer" | "reviewer" | "admin";
             /** Username */
             username: string;
+        };
+        /**
+         * Panel
+         * @description One part of the system: its state, and a line saying why.
+         */
+        Panel: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "failing" | "stale" | "no_samples" | "unavailable";
+            /** Summary */
+            summary: string;
         };
         /**
          * ReviewOut
@@ -1124,6 +1189,22 @@ export interface components {
             last_run: components["schemas"]["RunOut"] | null;
             /** Next Run At */
             next_run_at: string | null;
+        };
+        /** SchedulePanel */
+        SchedulePanel: {
+            /** Interval Minutes */
+            interval_minutes: number;
+            /** Next Run At */
+            next_run_at: string | null;
+            /** Overdue */
+            overdue: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "failing" | "stale" | "no_samples" | "unavailable";
+            /** Summary */
+            summary: string;
         };
         /**
          * SignIn
@@ -1666,6 +1747,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    overview_api_monitoring_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                ews_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitoringOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

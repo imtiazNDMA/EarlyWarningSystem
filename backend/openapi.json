@@ -773,6 +773,68 @@
         "title": "CycleStatsOut",
         "type": "object"
       },
+      "CyclesPanel": {
+        "properties": {
+          "failures_last_24h": {
+            "title": "Failures Last 24H",
+            "type": "integer"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/RunOut"
+            },
+            "title": "Recent",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "failing",
+              "stale",
+              "no_samples",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "summary",
+          "last_run",
+          "last_success_at",
+          "failures_last_24h",
+          "recent"
+        ],
+        "title": "CyclesPanel",
+        "type": "object"
+      },
       "DailyForecast": {
         "description": "One day of forecast for one location. Missing values are None.",
         "properties": {
@@ -1530,6 +1592,56 @@
         "title": "HourlyForecastOut",
         "type": "object"
       },
+      "MonitoringOverview": {
+        "properties": {
+          "api": {
+            "$ref": "#/components/schemas/Panel"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "cycles": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CyclesPanel"
+              },
+              {
+                "$ref": "#/components/schemas/Panel"
+              }
+            ],
+            "title": "Cycles"
+          },
+          "database": {
+            "$ref": "#/components/schemas/Panel"
+          },
+          "model": {
+            "$ref": "#/components/schemas/Panel"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SchedulePanel"
+              },
+              {
+                "$ref": "#/components/schemas/Panel"
+              }
+            ],
+            "title": "Schedule"
+          }
+        },
+        "required": [
+          "checked_at",
+          "api",
+          "database",
+          "model",
+          "schedule",
+          "cycles"
+        ],
+        "title": "MonitoringOverview",
+        "type": "object"
+      },
       "NewUser": {
         "description": "An account for an admin to create.",
         "properties": {
@@ -1562,6 +1674,32 @@
           "role"
         ],
         "title": "NewUser",
+        "type": "object"
+      },
+      "Panel": {
+        "description": "One part of the system: its state, and a line saying why.",
+        "properties": {
+          "status": {
+            "enum": [
+              "ok",
+              "failing",
+              "stale",
+              "no_samples",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "summary"
+        ],
+        "title": "Panel",
         "type": "object"
       },
       "ReviewOut": {
@@ -1792,6 +1930,54 @@
           "last_run"
         ],
         "title": "ScheduleOut",
+        "type": "object"
+      },
+      "SchedulePanel": {
+        "properties": {
+          "interval_minutes": {
+            "title": "Interval Minutes",
+            "type": "integer"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "failing",
+              "stale",
+              "no_samples",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "summary",
+          "interval_minutes",
+          "next_run_at",
+          "overdue"
+        ],
+        "title": "SchedulePanel",
         "type": "object"
       },
       "SignIn": {
@@ -2733,6 +2919,56 @@
         "summary": "Health",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/monitoring/overview": {
+      "get": {
+        "description": "API, database, model, schedule and cycle states, each independently.",
+        "operationId": "overview_api_monitoring_overview_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "ews_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ews Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitoringOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Overview",
+        "tags": [
+          "monitoring"
         ]
       }
     },
