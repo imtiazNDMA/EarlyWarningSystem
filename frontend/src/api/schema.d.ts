@@ -268,6 +268,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/monitoring/runs/{run_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run Timeline
+         * @description A run's log as stages, with tool outcomes, durations and cited evidence.
+         */
+        get: operations["run_timeline_api_monitoring_runs__run_id__timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/review/alerts/{alert_id}": {
         parameters: {
             query?: never;
@@ -763,6 +783,13 @@ export interface components {
              */
             status: "pass" | "fail";
         };
+        /** CitedEvidence */
+        CitedEvidence: {
+            /** Empty */
+            empty: boolean;
+            /** Snapshots */
+            snapshots: components["schemas"]["SnapshotRef"][];
+        };
         /**
          * CurrentSignals
          * @description The latest successful cycle and the signals it raised.
@@ -1179,6 +1206,18 @@ export interface components {
             /** Trigger */
             trigger: string;
         };
+        /** RunTimeline */
+        RunTimeline: {
+            /** Complete */
+            complete: boolean;
+            /** Events */
+            events: components["schemas"]["TimelineEvent"][];
+            /** Missing Seqs */
+            missing_seqs: number[];
+            run: components["schemas"]["RunOut"];
+            /** Stages */
+            stages: components["schemas"]["Stage"][];
+        };
         /**
          * ScheduleOut
          * @description When cycles run unattended, and how the latest one went.
@@ -1257,6 +1296,60 @@ export interface components {
             threshold: number;
             /** Unit */
             unit: string;
+        };
+        /**
+         * SnapshotRef
+         * @description A forecast snapshot an event relied on.
+         */
+        SnapshotRef: {
+            /** Fetched At */
+            fetched_at: string | null;
+            /** Snapshot Id */
+            snapshot_id: number;
+            /** Stale */
+            stale: boolean | null;
+        };
+        /**
+         * Stage
+         * @description One step of the cycle graph and what happened inside it.
+         */
+        Stage: {
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Events */
+            events: components["schemas"]["TimelineEvent"][];
+            /** Name */
+            name: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "succeeded" | "failed" | "incomplete";
+        };
+        /** TimelineEvent */
+        TimelineEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            evidence: components["schemas"]["CitedEvidence"] | null;
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            };
+            /** Seq */
+            seq: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "run_started" | "step_started" | "step_finished" | "step_failed" | "source_fetched" | "signal_raised" | "analysis_started" | "tool_called" | "tool_result" | "assessment" | "analysis_failed" | "analysis_skipped" | "draft_checked" | "draft_failed" | "alert_held" | "urdu_checked" | "urdu_failed" | "urdu_skipped" | "error" | "run_finished";
         };
         /**
          * Transition
@@ -1769,6 +1862,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonitoringOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_timeline_api_monitoring_runs__run_id__timeline_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: {
+                ews_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunTimeline"];
                 };
             };
             /** @description Validation Error */

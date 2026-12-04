@@ -4,6 +4,7 @@ import asyncio
 import datetime as dt
 import json
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -11,7 +12,7 @@ from pydantic import ValidationError
 
 from ews.analyst.assessment import HazardAssessment, decision_of
 from ews.analyst.tools import Toolbox, definition
-from ews.cycles.events import RunRecorder
+from ews.cycles.events import RunRecorder, elapsed_ms
 from ews.districts.models import District
 from ews.llm.gateway import LLMCall, LLMError, LLMGateway
 from ews.screening.rules import Signal
@@ -114,6 +115,7 @@ async def analyse(
     calls: list[LLMCall] = []
     assessment: HazardAssessment | None = None
     outcome: Outcome = "step_limit"
+    started = time.monotonic()
     try:
         async with asyncio.timeout(time_budget_seconds):
             assessment = await _investigate(
@@ -127,7 +129,12 @@ async def analyse(
         outcome = "model_error"
 
     if assessment is None:
-        await recorder.emit("analysis_failed", **subject, reason=outcome)
+        await recorder.emit(
+            "analysis_failed",
+            **subject,
+            reason=outcome,
+            duration_ms=elapsed_ms(started),
+        )
         return Analysis(outcome, None, calls)
 
     await recorder.emit(
@@ -139,6 +146,7 @@ async def analyse(
         model=calls[-1].model,
         prompt_version=PROMPT_VERSION,
         model_turns=len(calls),
+        duration_ms=elapsed_ms(started),
     )
     return Analysis("assessed", assessment, calls)
 
@@ -185,6 +193,7 @@ async def _investigate(
                 await recorder.emit(
                     "tool_called", **subject, tool=call.name, arguments=call.arguments
                 )
+                started = time.monotonic()
                 result = await toolbox.run(call.name, call.arguments)
                 await recorder.emit(
                     "tool_result",
@@ -192,6 +201,9 @@ async def _investigate(
                     tool=call.name,
                     ok=result.ok,
                     result=result.content[:RESULT_PREVIEW_CHARS],
+                    items=result.items,
+                    snapshot_ids=list(result.snapshot_ids),
+                    duration_ms=elapsed_ms(started),
                 )
                 content = result.content
             messages.append(

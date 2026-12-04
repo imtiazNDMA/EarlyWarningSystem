@@ -683,6 +683,27 @@
         "title": "CheckResult",
         "type": "object"
       },
+      "CitedEvidence": {
+        "properties": {
+          "empty": {
+            "title": "Empty",
+            "type": "boolean"
+          },
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/SnapshotRef"
+            },
+            "title": "Snapshots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "snapshots",
+          "empty"
+        ],
+        "title": "CitedEvidence",
+        "type": "object"
+      },
       "CurrentSignals": {
         "description": "The latest successful cycle and the signals it raised.",
         "properties": {
@@ -1894,6 +1915,47 @@
         "title": "RunOut",
         "type": "object"
       },
+      "RunTimeline": {
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "missing_seqs": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Missing Seqs",
+            "type": "array"
+          },
+          "run": {
+            "$ref": "#/components/schemas/RunOut"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/Stage"
+            },
+            "title": "Stages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run",
+          "stages",
+          "events",
+          "missing_seqs",
+          "complete"
+        ],
+        "title": "RunTimeline",
+        "type": "object"
+      },
       "ScheduleOut": {
         "description": "When cycles run unattended, and how the latest one went.",
         "properties": {
@@ -2082,6 +2144,158 @@
           "snapshot_id"
         ],
         "title": "SignalOut",
+        "type": "object"
+      },
+      "SnapshotRef": {
+        "description": "A forecast snapshot an event relied on.",
+        "properties": {
+          "fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "snapshot_id": {
+            "title": "Snapshot Id",
+            "type": "integer"
+          },
+          "stale": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "fetched_at",
+          "stale"
+        ],
+        "title": "SnapshotRef",
+        "type": "object"
+      },
+      "Stage": {
+        "description": "One step of the cycle graph and what happened inside it.",
+        "properties": {
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed",
+              "incomplete"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "started_at",
+          "duration_ms",
+          "events"
+        ],
+        "title": "Stage",
+        "type": "object"
+      },
+      "TimelineEvent": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CitedEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payload": {
+            "additionalProperties": true,
+            "title": "Payload",
+            "type": "object"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "run_started",
+              "step_started",
+              "step_finished",
+              "step_failed",
+              "source_fetched",
+              "signal_raised",
+              "analysis_started",
+              "tool_called",
+              "tool_result",
+              "assessment",
+              "analysis_failed",
+              "analysis_skipped",
+              "draft_checked",
+              "draft_failed",
+              "alert_held",
+              "urdu_checked",
+              "urdu_failed",
+              "urdu_skipped",
+              "error",
+              "run_finished"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "at",
+          "type",
+          "payload",
+          "evidence"
+        ],
+        "title": "TimelineEvent",
         "type": "object"
       },
       "Transition": {
@@ -2967,6 +3181,65 @@
           }
         },
         "summary": "Overview",
+        "tags": [
+          "monitoring"
+        ]
+      }
+    },
+    "/api/monitoring/runs/{run_id}/timeline": {
+      "get": {
+        "description": "A run's log as stages, with tool outcomes, durations and cited evidence.",
+        "operationId": "run_timeline_api_monitoring_runs__run_id__timeline_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "ews_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ews Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunTimeline"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Timeline",
         "tags": [
           "monitoring"
         ]

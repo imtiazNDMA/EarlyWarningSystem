@@ -268,6 +268,18 @@ class TestToolLoop:
             ("get_district_profile", {}),
         ]
         assert [result["ok"] for result in results] == [True, True]
+        # Size, cited snapshots and timing, for staff monitoring
+        returned = json.loads(results[0]["result"])
+        assert results[0]["items"] == len(returned)
+        assert results[0]["snapshot_ids"] == [
+            entry["snapshot_id"] for entry in returned
+        ]
+        assert all(isinstance(result["duration_ms"], int) for result in results)
+        assert results[1]["snapshot_ids"] == []
+        finished_steps = await recorded_events(
+            db_session, finished["id"], "step_finished"
+        )
+        assert all(isinstance(step["duration_ms"], int) for step in finished_steps)
         forecast = json.loads(results[0]["result"])
         assert [day["precipitation_mm"] for day in forecast[0]["days"]] == [0.0, 120.0]
         assert json.loads(results[1]["result"])["province"] == "Punjab"

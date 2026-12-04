@@ -20,6 +20,7 @@ from ews.cycles.events import (
     RunEventLog,
     SessionFactory,
     events_after,
+    public_payload,
     stream_events,
 )
 from ews.cycles.models import Run, RunEvent
@@ -317,10 +318,11 @@ class TestStepFailures:
             db_session, open_session, SourceError("open-meteo-forecast", "HTTP 503")
         )
 
-        assert failed.payload == {
+        assert public_payload(failed.type, failed.payload) == {
             "step": "fetch_forecasts",
             "error": "open-meteo-forecast: HTTP 503",
         }
+        assert isinstance(failed.payload["duration_ms"], int)
 
     async def test_any_other_failure_is_recorded_by_type_only(
         self, db_session: AsyncSession, open_session: SessionFactory
@@ -331,7 +333,10 @@ class TestStepFailures:
             RuntimeError("password authentication failed for user ews"),
         )
 
-        assert failed.payload == {"step": "fetch_forecasts", "error": "RuntimeError"}
+        assert public_payload(failed.type, failed.payload) == {
+            "step": "fetch_forecasts",
+            "error": "RuntimeError",
+        }
 
 
 class TestEventsOutliveARollback:

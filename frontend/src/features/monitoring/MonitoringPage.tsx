@@ -4,6 +4,7 @@ import { SignInForm } from '../auth/SignInForm'
 import { canMonitor, useMe } from '../auth/queries'
 import { signedOut } from '../review/queries'
 import { useMonitoringOverview } from './queries'
+import { RunTimelineView } from './RunTimelineView'
 
 // Words carry the state; yellow, orange and red stay reserved for alert severity
 const STATUS_LABEL: Record<Panel['status'], string> = {
@@ -42,7 +43,7 @@ function PanelCard({
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-function Overview({ data }: { data: MonitoringOverview }) {
+function Overview({ data, runId }: { data: MonitoringOverview; runId: number | null }) {
   const { schedule, cycles } = data
   return (
     <>
@@ -82,7 +83,10 @@ function Overview({ data }: { data: MonitoringOverview }) {
                       {cycles.recent.map((run) => (
                         <tr key={run.id} className="border-t border-line/20 align-top">
                           <td className="py-1 pr-3">
-                            Run {run.id} · {run.trigger}
+                            <a href={`/monitoring?run=${run.id}`} className="underline">
+                              Run {run.id}
+                            </a>{' '}
+                            · {run.trigger}
                           </td>
                           <td className="py-1 pr-3 font-mono text-xs">{pkt(run.started_at)}</td>
                           <td className="py-1 pr-3">{run.status}</td>
@@ -101,8 +105,19 @@ function Overview({ data }: { data: MonitoringOverview }) {
           )}
         </PanelCard>
       </div>
+      {runId !== null && (
+        <div className="mt-3">
+          <RunTimelineView runId={runId} />
+        </div>
+      )}
     </>
   )
+}
+
+/** The run named by `?run=` in the address, so a drill-down survives a reload. */
+function runInAddress(): number | null {
+  const run = Number(new URLSearchParams(window.location.search).get('run'))
+  return Number.isInteger(run) && run > 0 ? run : null
 }
 
 /** Staff monitoring at /monitoring: what can run, and how the last cycles went. */
@@ -148,7 +163,7 @@ export function MonitoringPage() {
           </button>
         </div>
       ) : (
-        <Overview data={overview.data} />
+        <Overview data={overview.data} runId={runInAddress()} />
       )}
     </main>
   )
