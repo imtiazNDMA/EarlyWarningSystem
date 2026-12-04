@@ -8,7 +8,7 @@ A full-stack, agentic AI decision-support system for district-level weather haza
 
 ## Product walkthrough
 
-![Interactive Pakistan weather map with a district selector, alert history, weekly forecast wheel, and hourly chart](docs/screenshot-weather-map.jpg)
+![Interactive Pakistan weather map with a district selector, alert history, weekly forecast wheel, and hourly chart](docs/screenshot-weather-map.png)
 
 **Forecast and alert map.** Select a district to explore daily and hourly forecasts, PM2.5 guidance, and active alerts. The alert-history dock links back to affected districts. The displayed daily forecast contains illustrative values.
 
