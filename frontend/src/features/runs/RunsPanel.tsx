@@ -47,7 +47,7 @@ export function ScheduleSummary({ schedule }: ScheduleProps) {
   }
   const { last_run, next_run_at, interval_minutes } = schedule.data
   return (
-    <div className="space-y-0.5 font-mono text-[0.6875rem] text-ink/70">
+    <div className="space-y-0.5 font-mono text-xs text-ink/70">
       <p>
         {last_run
           ? `Last cycle: ${RUN_STATUS_LABELS[last_run.status]} · ${pkt(last_run.started_at)}`
@@ -70,11 +70,11 @@ function RunSummary({ run }: { run: Run }) {
         <span className="text-sm font-semibold text-ink">
           Run {run.id} · {RUN_STATUS_LABELS[run.status]}
         </span>
-        <span className="font-mono text-[0.6875rem] text-ink/55">
+        <span className="font-mono text-xs text-ink/70">
           {STARTED.format(new Date(run.started_at))}
         </span>
       </span>
-      <span className="block font-mono text-[0.6875rem] text-ink/55">
+      <span className="block font-mono text-xs text-ink/70">
         {run.trigger}
         {duration && ` · ${duration}`}
         {run.status === 'succeeded' && ` · ${run.signal_count} signals`}

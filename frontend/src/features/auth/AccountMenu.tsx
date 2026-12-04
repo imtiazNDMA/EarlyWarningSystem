@@ -5,7 +5,7 @@ import { canReview, useMe, useSignOut } from './queries'
 import { SignInForm } from './SignInForm'
 
 const BUTTON =
-  'rounded-sm border border-line/40 px-2 py-1 text-xs font-semibold text-ink hover:bg-wash'
+  'inline-flex min-h-11 max-w-full items-center justify-center rounded-sm border border-line/40 px-3 py-2 text-sm font-semibold text-ink hover:bg-wash'
 
 /** Who is signed in, with sign-in, sign-out and, for reviewers, the queue. */
 export function AccountMenu() {
@@ -33,7 +33,7 @@ export function AccountMenu() {
 
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/30 pt-3 text-xs">
-      <span className="font-semibold text-ink">{me.data.username}</span>
+      <span className="min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">{me.data.username}</span>
       {reviewer && (
         <a href="#/review" className={`${BUTTON} bg-signal text-white hover:bg-ink`}>
           Review queue{queue.data ? ` (${queue.data.length})` : ''}

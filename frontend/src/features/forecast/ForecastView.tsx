@@ -34,10 +34,10 @@ type Props = {
 
 function Tile({ value, label, extra }: { value: string; label: string; extra?: string | null }) {
   return (
-    <div className="rounded-md border border-line/30 bg-white px-2 py-1.5 text-center">
-      <p className="text-lg font-extrabold leading-tight text-ink">{value}</p>
-      {extra && <p className="text-[11px] font-semibold text-signal">{extra}</p>}
-      <p className="text-[11px] text-ink/60">{label}</p>
+    <div className="min-w-0 rounded-md border border-line/30 bg-white px-3 py-2.5 [overflow-wrap:anywhere]">
+      <p className="text-2xl font-bold leading-tight text-ink tabular-nums">{value}</p>
+      <p className="mt-1 text-sm leading-snug text-ink/75">{label}</p>
+      {extra && <p className="mt-1 text-sm leading-snug font-semibold text-signal">{extra}</p>}
     </div>
   )
 }
@@ -86,7 +86,7 @@ export function ForecastView({
         </p>
       )}
 
-      <h3 className="type-label mb-1 text-ink/60">This week</h3>
+      <h3 className="type-display mb-2 text-lg leading-tight text-ink">This week</h3>
       <WeekWheel
         days={days}
         selected={selected}
@@ -95,13 +95,13 @@ export function ForecastView({
         hazards={hazards}
       />
 
-      <div data-testid="forecast-readout" className="mt-2 grid grid-cols-4 gap-1.5">
+      <div data-testid="forecast-readout" className="mt-2 grid grid-cols-2 gap-2">
         <Tile
           value={`${degrees(day.temperature_max_c)} / ${degrees(day.temperature_min_c)}`}
           label="High / low"
         />
-        <Tile value={amount(day.precipitation_mm)} label="mm" extra={snowLine(day.snowfall_cm)} />
-        <Tile value={`${whole(day.precipitation_probability_pct)}%`} label="Chance" />
+        <Tile value={amount(day.precipitation_mm)} label="mm of rain" extra={snowLine(day.snowfall_cm)} />
+        <Tile value={day.precipitation_probability_pct === null ? '–' : `${whole(day.precipitation_probability_pct)}%`} label="Chance of rain" />
         <Tile value={whole(day.wind_gusts_max_kmh)} label="Gusts km/h" />
       </div>
       {hazard && (
@@ -120,15 +120,7 @@ export function ForecastView({
 
       {children}
 
-      <div className="relative mt-3">
-        <a
-          className="absolute right-0 top-0 text-xs text-ink/55 underline hover:text-ink"
-          href="https://open-meteo.com/"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Open-Meteo.com
-        </a>
+      <div className="mt-3 space-y-2">
         <details className="text-sm">
           <summary className="cursor-pointer text-ink/70 hover:text-ink">Show as a table</summary>
           <div className="overflow-x-auto">
@@ -163,6 +155,14 @@ export function ForecastView({
           </div>
           <p className="mt-2 text-xs text-ink/50">Open-Meteo forecast, fetched {fetched}</p>
         </details>
+        <a
+          className="inline-block text-sm text-ink/75 underline hover:text-ink"
+          href="https://open-meteo.com/"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Open-Meteo.com
+        </a>
       </div>
     </div>
   )

@@ -25,7 +25,7 @@ export function DistrictPicker({ districts, selectedFeatureId, onSelect }: Props
     <label className="mt-3 block">
       <span className="type-label text-ink/60">Find a district</span>
       <select
-        className="mt-1 block w-full rounded-sm border border-line/50 bg-white px-2 py-1.5 text-sm text-ink"
+        className="mt-1 block min-h-11 w-full min-w-0 truncate rounded-sm border border-line/50 bg-white px-3 py-2 text-base text-ink"
         value={selected?.id ?? ''}
         onChange={(event) => {
           const district = districts.find((d) => d.id === event.target.value)

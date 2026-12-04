@@ -75,8 +75,8 @@ export function DraftView({ draft }: { draft: DraftDetail }) {
           className="rounded-md border border-line/30 bg-white p-3"
         >
           <h2 className="type-display text-xl leading-tight text-ink">{draft.headline_en}</h2>
-          <p className="mt-2 text-[15px] text-ink">{draft.body_en}</p>
-          <p className="mt-2 text-[15px] font-semibold text-ink">{draft.instructions_en}</p>
+          <p className="mt-2 text-base text-ink">{draft.body_en}</p>
+          <p className="mt-2 text-base font-semibold text-ink">{draft.instructions_en}</p>
         </div>
         {urdu ? (
           <div
@@ -85,9 +85,9 @@ export function DraftView({ draft }: { draft: DraftDetail }) {
             lang="ur"
             className="type-urdu rounded-md border border-line/30 bg-white p-3 text-ink"
           >
-            <p className="text-xl font-semibold">{draft.headline_ur}</p>
-            <p className="text-[15px]">{draft.body_ur}</p>
-            <p className="text-[15px] font-semibold">{draft.instructions_ur}</p>
+            <p className="text-2xl/[inherit] font-semibold">{draft.headline_ur}</p>
+            <p className="text-lg/[inherit]">{draft.body_ur}</p>
+            <p className="text-lg/[inherit] font-semibold">{draft.instructions_ur}</p>
           </div>
         ) : (
           <p className="rounded-md border border-dashed border-line/50 p-3 text-sm text-ink/70">
@@ -97,30 +97,32 @@ export function DraftView({ draft }: { draft: DraftDetail }) {
       </div>
 
       <Section title="Evidence">
-        <table aria-label="Evidence" className="w-full text-left font-mono text-xs">
-          <thead>
-            <tr className="text-ink/60">
-              <th className="py-1 font-sans font-semibold">Day</th>
-              <th className="py-1 font-sans font-semibold">Measure</th>
-              <th className="py-1 text-right font-sans font-semibold">Forecast</th>
-              <th className="py-1 text-right font-sans font-semibold">Threshold</th>
-            </tr>
-          </thead>
-          <tbody>
-            {draft.evidence.map((e) => (
-              <tr key={`${e.date}${e.metric}`} className="border-t border-line/20">
-                <td className="py-1 font-sans">{day(e.date)}</td>
-                <td className="py-1 font-sans">{e.metric.replaceAll('_', ' ')}</td>
-                <td className="py-1 text-right">
-                  {e.value} {e.unit}
-                </td>
-                <td className="py-1 text-right">
-                  {e.threshold} {e.unit}
-                </td>
+        <div className="overflow-x-auto">
+          <table aria-label="Evidence" className="w-full text-left font-mono text-xs">
+            <thead>
+              <tr className="text-ink/60">
+                <th className="py-1 font-sans font-semibold">Day</th>
+                <th className="py-1 font-sans font-semibold">Measure</th>
+                <th className="py-1 text-right font-sans font-semibold">Forecast</th>
+                <th className="py-1 text-right font-sans font-semibold">Threshold</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {draft.evidence.map((e) => (
+                <tr key={`${e.date}${e.metric}`} className="border-t border-line/20">
+                  <td className="py-1 font-sans">{day(e.date)}</td>
+                  <td className="py-1 font-sans">{e.metric.replaceAll('_', ' ')}</td>
+                  <td className="py-1 text-right">
+                    {e.value} {e.unit}
+                  </td>
+                  <td className="py-1 text-right">
+                    {e.threshold} {e.unit}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Section>
 
       <Section title="Checks">

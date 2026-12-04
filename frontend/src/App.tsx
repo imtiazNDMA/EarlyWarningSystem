@@ -148,11 +148,12 @@ function MapPage() {
         />
       )}
 
-      <header className="plate absolute left-3 top-3 z-10 w-[min(20rem,calc(100%-1.5rem))]">
+      <div className="pointer-events-none absolute top-3 bottom-16 left-0 z-10 flex w-full max-w-[24.5rem] flex-col gap-3 md:bottom-9">
+      <header className="plate pointer-events-auto mx-3 min-h-0 overflow-y-auto overscroll-contain">
         <p className="type-label text-signal">Pakistan</p>
-        <h1 className="type-display text-xl leading-tight text-ink">Early Warning System</h1>
+        <h1 className="type-display mt-1 text-2xl leading-tight text-ink">Early Warning System</h1>
         <div
-          className="mt-3 flex rounded-sm border border-line/40 p-0.5"
+          className="mt-4 grid grid-cols-2 gap-1 rounded-sm border border-line/40 p-1"
           role="group"
           aria-label="Map layer"
         >
@@ -162,7 +163,7 @@ function MapPage() {
               type="button"
               aria-pressed={mapLayer === value}
               onClick={() => setMapLayer(value)}
-              className={`flex-1 rounded-[2px] px-2 py-1 text-xs font-semibold ${mapLayer === value ? 'bg-ink text-panel' : 'text-ink hover:bg-wash'}`}
+              className={`min-h-11 min-w-0 rounded-[2px] px-2 py-1.5 text-sm leading-tight font-semibold [overflow-wrap:anywhere] ${mapLayer === value ? 'bg-ink text-panel' : 'text-ink hover:bg-wash'}`}
             >
               {value === 'alerts' ? 'Weather alerts' : 'Air quality'}
             </button>
@@ -202,7 +203,7 @@ function MapPage() {
           type="button"
           aria-pressed={runsOpen}
           onClick={() => setRunsOpen((open) => !open)}
-          className="mt-3 w-full rounded-sm border border-line/40 px-2 py-1 text-xs font-semibold text-ink hover:bg-wash"
+          className="mt-3 min-h-11 w-full rounded-sm border border-line/40 px-3 py-2 text-sm font-semibold text-ink hover:bg-wash"
         >
           Monitoring runs
         </button>
@@ -216,7 +217,7 @@ function MapPage() {
       </header>
 
       {alertHistory.data && districts.data && (
-        <div className="absolute bottom-9 left-3 z-10 hidden w-80 md:block">
+        <div className="pointer-events-auto mt-auto hidden shrink-0 self-start md:block">
           <AlertFeed
             title={mapLayer === 'alerts' ? 'Weather alert history' : 'Air-quality alert history'}
             alerts={(mapLayer === 'alerts' ? weatherAlerts : airQualityAlerts)(alertHistory.data)}
@@ -225,6 +226,7 @@ function MapPage() {
           />
         </div>
       )}
+      </div>
 
       {(activeAlerts.isError || alertHistory.isError) && (
         <div className="plate absolute bottom-9 left-3 z-10 w-[min(20rem,calc(100%-1.5rem))]" role="alert">

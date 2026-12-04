@@ -46,7 +46,7 @@ function Row({ row, districtNames }: { row: TimelineRow; districtNames: Map<stri
 
   if (row.kind === 'tool') {
     return (
-      <li className="ml-8 font-mono text-[0.6875rem] text-ink/60">
+      <li className="ml-8 font-mono text-xs text-ink/70">
         {row.tool}
         {row.ok === false && <span className="ml-1.5 font-semibold text-ink">failed</span>}
       </li>
@@ -73,7 +73,7 @@ function Row({ row, districtNames }: { row: TimelineRow; districtNames: Map<stri
         </span>
         <span className="sr-only">{STATE_NAMES[row.state]}</span>
         {row.durationMs !== null && (
-          <span className="ml-auto shrink-0 font-mono text-[0.6875rem] text-ink/55">
+          <span className="ml-auto shrink-0 font-mono text-xs text-ink/70">
             {formatDuration(row.durationMs)}
           </span>
         )}
