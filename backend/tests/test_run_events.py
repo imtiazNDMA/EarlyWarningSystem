@@ -3,7 +3,7 @@
 import datetime as dt
 import json
 import logging
-from typing import Any
+from typing import Any, get_args
 
 import httpx
 import pytest
@@ -15,6 +15,8 @@ from ews.core.db import create_session_factory
 from ews.core.logging import RunIdFilter, bound_run_id
 from ews.core.settings import Settings
 from ews.cycles.events import (
+    PUBLIC_FIELDS,
+    EventType,
     RunEventLog,
     SessionFactory,
     events_after,
@@ -424,3 +426,77 @@ class TestRunIdInLogs:
         records = [r for r in caplog.records if r.name == "ews.cycles.service"]
         assert records
         assert {record.run_id for record in records} == {run["id"]}  # type: ignore[attr-defined]
+
+
+class TestPublicFeed:
+    """Test cases for the public view of a run's events: allowlisted fields only"""
+
+    async def test_keeps_what_clients_need_in_order_and_drops_internals(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        open_session: SessionFactory,
+    ) -> None:
+        run = Run(
+            trigger="manual", status="succeeded", started_at=dt.datetime.now(dt.UTC)
+        )
+        db_session.add(run)
+        await db_session.commit()
+        recorder = RunEventLog(open_session).for_run(run.id)
+        subject = {"district_id": "lahore", "hazard": "heavy_rain"}
+        await recorder.emit("run_started", trigger="manual")
+        await recorder.emit(
+            "tool_called",
+            **subject,
+            tool="get_forecast",
+            arguments={"district_id": "lahore", "api_key": "sk-secret"},
+        )
+        await recorder.emit(
+            "tool_result",
+            **subject,
+            tool="get_forecast",
+            ok=True,
+            result='{"raw": "provider payload"}',
+        )
+        await recorder.emit(
+            "assessment",
+            **subject,
+            decision="upheld",
+            severity="severe",
+            reasoning="Rain peaks at 120 mm.",
+            provider="groq",
+            model="some-model",
+            prompt_version="v3",
+            model_turns=4,
+        )
+        await recorder.emit(
+            "step_finished", step="analyse", analysed=1, debug={"token": "secret"}
+        )
+        await recorder.emit(
+            "run_finished", status="succeeded", district_count=1, signal_count=1
+        )
+
+        events = await events_of(client, run.id)
+
+        assert [event["seq"] for event in events] == [1, 2, 3, 4, 5, 6]
+        assert [event["payload"] for event in events] == [
+            {"trigger": "manual"},
+            {**subject, "tool": "get_forecast"},
+            {**subject, "tool": "get_forecast", "ok": True},
+            {
+                **subject,
+                "decision": "upheld",
+                "severity": "severe",
+                "reasoning": "Rain peaks at 120 mm.",
+            },
+            {"step": "analyse", "analysed": 1},
+            {"status": "succeeded", "district_count": 1, "signal_count": 1},
+        ]
+        assert "secret" not in str(events)
+        assert "provider payload" not in str(events)
+        # The stored log keeps everything, for diagnostics behind sign-in later
+        stored = await events_after(db_session, run.id, 0)
+        assert stored[1].payload["arguments"]["api_key"] == "sk-secret"
+
+    def test_every_event_type_has_a_public_view(self) -> None:
+        assert set(PUBLIC_FIELDS) == set(get_args(EventType))

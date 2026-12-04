@@ -12,7 +12,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.api.dependencies import get_air_quality_client, get_forecast_client
-from ews.cycles.events import RunEventLog, SessionFactory
+from ews.cycles.events import RunEventLog, SessionFactory, events_after
 from ews.cycles.service import run_cycle
 from tests.conftest import (
     ADMIN_TOKEN,
@@ -71,6 +71,17 @@ async def events_named(
         event["payload"]
         for event in await events_of(client, run_id)
         if event["type"] == event_type
+    ]
+
+
+async def recorded_events(
+    session: AsyncSession, run_id: int, event_type: str
+) -> list[dict[str, Any]]:
+    """Payloads as the run's log stores them, with what the public feed leaves out."""
+    return [
+        event.payload
+        for event in await events_after(session, run_id, 0)
+        if event.type == event_type
     ]
 
 
@@ -157,7 +168,11 @@ class TestAssessment:
     """Test cases for alerts following the analyst's assessment"""
 
     async def test_a_confirmed_signal_becomes_an_alert_with_the_analysts_judgement(
-        self, client: AsyncClient, upstream: Upstream, model: Model
+        self,
+        client: AsyncClient,
+        upstream: Upstream,
+        model: Model,
+        db_session: AsyncSession,
     ) -> None:
         finished = await analysed_run(client, upstream, model, submit())
 
@@ -166,7 +181,7 @@ class TestAssessment:
         # Lead time alone would have said "expected" and "likely"
         assert alert["urgency"] == "immediate"
         assert alert["certainty"] == "possible"
-        (assessment,) = await events_named(client, finished["id"], "assessment")
+        (assessment,) = await recorded_events(db_session, finished["id"], "assessment")
         assert assessment["decision"] == "confirm"
         assert assessment["district_id"] == "lahore"
         assert assessment["hazard"] == "heavy_rain"
@@ -230,7 +245,11 @@ class TestToolLoop:
     """Test cases for the analyst's tool calls"""
 
     async def test_tool_calls_and_results_are_recorded_and_fed_back(
-        self, client: AsyncClient, upstream: Upstream, model: Model
+        self,
+        client: AsyncClient,
+        upstream: Upstream,
+        model: Model,
+        db_session: AsyncSession,
     ) -> None:
         finished = await analysed_run(
             client,
@@ -242,8 +261,8 @@ class TestToolLoop:
             submit(),
         )
 
-        called = await events_named(client, finished["id"], "tool_called")
-        results = await events_named(client, finished["id"], "tool_result")
+        called = await recorded_events(db_session, finished["id"], "tool_called")
+        results = await recorded_events(db_session, finished["id"], "tool_result")
         assert [(call["tool"], call["arguments"]) for call in called] == [
             ("get_forecast", {"days": 2}),
             ("get_district_profile", {}),
@@ -281,7 +300,11 @@ class TestToolLoop:
         }
 
     async def test_neighbours_and_history_come_from_this_system(
-        self, client: AsyncClient, upstream: Upstream, model: Model
+        self,
+        client: AsyncClient,
+        upstream: Upstream,
+        model: Model,
+        db_session: AsyncSession,
     ) -> None:
         upstream.payload_for = wet_in_lahore
         await run(client)
@@ -299,7 +322,9 @@ class TestToolLoop:
 
         neighbours, history = (
             json.loads(result["result"])
-            for result in await events_named(client, finished["id"], "tool_result")
+            for result in await recorded_events(
+                db_session, finished["id"], "tool_result"
+            )
         )
         distances = [neighbour["distance_km"] for neighbour in neighbours]
         assert len(neighbours) == 3
@@ -311,7 +336,11 @@ class TestToolLoop:
         ]
 
     async def test_a_failed_tool_call_is_reported_to_the_model_and_survived(
-        self, client: AsyncClient, upstream: Upstream, model: Model
+        self,
+        client: AsyncClient,
+        upstream: Upstream,
+        model: Model,
+        db_session: AsyncSession,
     ) -> None:
         finished = await analysed_run(
             client,
@@ -323,15 +352,19 @@ class TestToolLoop:
             submit(),
         )
 
-        results = await events_named(client, finished["id"], "tool_result")
+        results = await recorded_events(db_session, finished["id"], "tool_result")
         assert [result["ok"] for result in results] == [False, False]
         assert results[0]["result"] == "Unknown tool: get_river_level"
         assert results[1]["result"].startswith("Invalid arguments")
-        (assessment,) = await events_named(client, finished["id"], "assessment")
+        (assessment,) = await recorded_events(db_session, finished["id"], "assessment")
         assert assessment["decision"] == "confirm"
 
     async def test_an_invalid_assessment_is_sent_back_for_correction(
-        self, client: AsyncClient, upstream: Upstream, model: Model
+        self,
+        client: AsyncClient,
+        upstream: Upstream,
+        model: Model,
+        db_session: AsyncSession,
     ) -> None:
         finished = await analysed_run(
             client,
@@ -347,7 +380,7 @@ class TestToolLoop:
         ]
         assert "within 2026-10-08 to 2026-10-10" in complaints[0]
         assert "severity" in complaints[1]
-        (assessment,) = await events_named(client, finished["id"], "assessment")
+        (assessment,) = await recorded_events(db_session, finished["id"], "assessment")
         assert assessment["model_turns"] == 3
 
     async def test_a_model_that_answers_in_prose_is_asked_to_use_a_tool(

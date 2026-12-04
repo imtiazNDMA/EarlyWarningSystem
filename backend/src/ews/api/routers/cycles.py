@@ -18,7 +18,12 @@ from ews.api.dependencies import (
     SettingsDep,
     require_admin,
 )
-from ews.cycles.events import EventType, SessionFactory, stream_events
+from ews.cycles.events import (
+    EventType,
+    SessionFactory,
+    public_payload,
+    stream_events,
+)
 from ews.cycles.models import HazardSignal, Run
 from ews.cycles.schedule import next_cycle_at
 from ews.cycles.service import (
@@ -57,7 +62,7 @@ class RunEventOut(BaseModel):
     seq: int
     at: dt.datetime
     type: EventType
-    # Details that depend on the type, such as ``step`` or ``district_id``
+    # The public details for the type, such as ``step`` or ``district_id``
     payload: dict[str, Any]
 
 
@@ -211,7 +216,12 @@ async def _server_sent(
             # A comment: ignored by clients, but shows the connection is alive
             yield ": waiting\n\n"
         for event in batch:
-            data = RunEventOut.model_validate(event).model_dump_json()
+            data = RunEventOut(
+                seq=event.seq,
+                at=event.at,
+                type=event.type,
+                payload=public_payload(event.type, event.payload),
+            ).model_dump_json()
             yield f"id: {event.seq}\ndata: {data}\n\n"
     # Without this a browser treats the close as a drop and reconnects
     yield "event: end\ndata: {}\n\n"
