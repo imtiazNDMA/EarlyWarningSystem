@@ -1,9 +1,11 @@
 import '../../lib/maplibreWorker'
 
-import { Map as MapLibreMap, NavigationControl } from 'maplibre-gl'
+import { Map as MapLibreMap, Marker, NavigationControl } from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 
 import type { BoundaryProperties } from '../../api/client'
+import type { HazardMark } from '../hazards/hazards'
+import { hazardIcon } from '../hazards/icons'
 import { LEVEL_COLOURS, type Level } from '../signals/signals'
 import type { DistrictBoundaries } from './queries'
 
@@ -37,6 +39,8 @@ type Props = {
   summaries: Map<string, string>
   layer: 'alerts' | 'pm2_5'
   pm25: Map<string, number | null>
+  /** Animated icons for the chosen forecast day, one per district at most. */
+  hazards: HazardMark[]
 }
 
 export function DistrictMap({
@@ -49,6 +53,7 @@ export function DistrictMap({
   summaries,
   layer,
   pm25,
+  hazards,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
@@ -277,6 +282,17 @@ export function DistrictMap({
       )
     }
   }, [pm25, layer, boundaries, ready])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !ready) return
+    const markers = hazards.map((mark) =>
+      new Marker({ element: hazardIcon(mark) }).setLngLat([mark.lon, mark.lat]).addTo(map),
+    )
+    return () => {
+      for (const marker of markers) marker.remove()
+    }
+  }, [hazards, ready])
 
   useEffect(() => {
     const map = mapRef.current

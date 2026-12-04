@@ -20,7 +20,10 @@ import { DistrictPanel } from './features/districts/DistrictPanel'
 import { DistrictPicker } from './features/districts/DistrictPicker'
 import { useDistrictBoundaries, useDistricts } from './features/districts/queries'
 import { ForecastSection } from './features/forecast/ForecastSection'
+import { DayStrip } from './features/hazards/DayStrip'
+import { forecastDays, hazardMarks } from './features/hazards/hazards'
 import { RunsPanel } from './features/runs/RunsPanel'
+import { useCurrentSignals } from './features/signals/queries'
 import type { Level } from './features/signals/signals'
 
 /** The highest alert level and a tooltip line per map feature, for alerts grouped by district. */
@@ -44,12 +47,20 @@ function alertCount(alerts: Map<string, Alert[]>): number {
   return count
 }
 
+/** Days the cycle forecasts, today included (EWS_FORECAST_DAYS). */
+const FORECAST_DAYS = 7
+const NO_HAZARDS: ReturnType<typeof hazardMarks> = []
+
 export default function App() {
   const boundaries = useDistrictBoundaries()
   const districts = useDistricts()
   const activeAlerts = useActiveAlerts()
   const alertHistory = useAlertHistory()
   const airQuality = useAirQuality()
+  const signals = useCurrentSignals()
+  // Fixed at load; a page left open past midnight keeps yesterday's strip
+  const [days] = useState(() => forecastDays(new Date(), FORECAST_DAYS))
+  const [day, setDay] = useState(days[0])
 
   const [selectedFeatureId, setSelectedFeatureId] = useState<string | null>(null)
   const [mapLayer, setMapLayer] = useState<'alerts' | 'pm2_5'>('alerts')
@@ -97,6 +108,11 @@ export default function App() {
     return values
   }, [airQualityByDistrict, districts.data])
 
+  const hazards = useMemo(
+    () => hazardMarks(signals.data?.signals ?? [], districts.data ?? [], day),
+    [signals.data, districts.data, day],
+  )
+
   const selectFeature = useCallback((featureId: string | null) => {
     setSelectedFeatureId(featureId)
     if (featureId !== null) setRunsOpen(false)
@@ -126,6 +142,7 @@ export default function App() {
           summaries={mapLayer === 'alerts' ? weatherMarks.summaries : airMarks.summaries}
           layer={mapLayer}
           pm25={pm25ByFeature}
+          hazards={mapLayer === 'alerts' ? hazards : NO_HAZARDS}
         />
       )}
 
@@ -149,6 +166,11 @@ export default function App() {
             </button>
           ))}
         </div>
+        {mapLayer === 'alerts' && (
+          <div className="mt-2">
+            <DayStrip days={days} selected={day} onSelect={setDay} />
+          </div>
+        )}
         {districts.data && (
           <DistrictPicker
             districts={districts.data}
