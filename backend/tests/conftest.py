@@ -322,6 +322,8 @@ def app(
         database_url=database_url,
         admin_token=ADMIN_TOKEN,
         run_events_poll_seconds=0.01,
+        # The test client speaks plain HTTP, which never carries Secure cookies
+        session_cookie_secure=False,
     )
     app = create_app(settings)
 

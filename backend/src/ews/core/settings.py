@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     # Required in the X-Admin-Token header to trigger work; admin actions
     # are disabled while this is unset
     admin_token: str | None = None
+    # A signed-in session unused for this long must sign in again
+    session_idle_minutes: int = Field(default=60, ge=1)
+    # Send the session cookie over HTTPS only. Browsers treat localhost as
+    # secure, so only plain-HTTP hosts other than localhost need this off
+    session_cookie_secure: bool = True
 
     # Forecast source
     open_meteo_forecast_url: str = "https://api.open-meteo.com/v1/forecast"
