@@ -21,7 +21,7 @@ export function DayStrip({ days, selected, onSelect }: Props) {
             aria-pressed={day === selected}
             title={LONG.format(date)}
             onClick={() => onSelect(day)}
-            className={`flex-1 whitespace-nowrap rounded-[2px] px-1.5 py-1 text-xs font-semibold ${day === selected ? 'bg-ink text-panel' : 'text-ink hover:bg-wash'}`}
+            className={`flex-1 whitespace-nowrap rounded-[2px] px-0.5 py-1 text-xs font-semibold ${day === selected ? 'bg-ink text-panel' : 'text-ink hover:bg-wash'}`}
           >
             {index === 0 ? 'Today' : SHORT.format(date).replace(',', '')}
           </button>
