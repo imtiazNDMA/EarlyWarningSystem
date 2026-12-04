@@ -72,6 +72,45 @@ def decide(active: ActiveAlert | None, signal: Signal | None, today: dt.date) ->
     return Action.KEEP if unchanged else Action.SUPERSEDE
 
 
+@dataclass(frozen=True)
+class Decision:
+    """What happens to the live alert, and to a draft still waiting for review."""
+
+    alert: Action
+    # SUPERSEDE: a new draft replaces it; KEEP: it still describes the signal;
+    # CANCEL or EXPIRE: it is withdrawn, out of date; NONE: no draft is waiting
+    draft: Action = Action.NONE
+
+
+def decide_with_draft(
+    active: ActiveAlert | None,
+    pending: ActiveAlert | None,
+    signal: Signal | None,
+    today: dt.date,
+) -> Decision:
+    """Decide for the live alert and for a draft awaiting review together.
+
+    A new draft is written only when the signal differs from the waiting
+    draft, and then replaces it. A draft that no longer matches the signal,
+    because the signal ended or conditions are back to what the live alert
+    says, is withdrawn so it cannot be approved out of date.
+    """
+    alert = decide(active, signal, today)
+    if pending is None:
+        return Decision(alert)
+    draft = decide(pending, signal, today)
+    if draft == Action.KEEP:
+        # The waiting draft already says it; the live alert, if any, stands
+        return Decision(Action.KEEP if active else Action.NONE, Action.KEEP)
+    if draft in (Action.CANCEL, Action.EXPIRE):
+        # The signal has gone: the draft is withdrawn as the live alert ends
+        return Decision(alert, draft)
+    if alert == Action.KEEP:
+        # Conditions are back to what the live alert says; the draft is out of date
+        return Decision(alert, Action.CANCEL)
+    return Decision(alert, Action.SUPERSEDE)
+
+
 def urgency(onset: dt.date, today: dt.date) -> Urgency:
     """How soon the hazard starts, in Common Alerting Protocol terms."""
     lead = (onset - today).days

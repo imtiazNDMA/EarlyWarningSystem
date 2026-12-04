@@ -11,13 +11,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests.conftest import (
     ADMIN_TOKEN,
+    RECORDED_FORECAST,
     REVIEWER,
     REVIEWER_PASSWORD,
     Model,
     Upstream,
     draft_turn,
 )
-from tests.test_alerts_api import EXTREME_RAIN, LAHORE_LAT, SEVERE_RAIN, only_in
+from tests.test_alerts_api import (
+    EXTREME_RAIN,
+    KARACHI_CENTRAL_LAT,
+    LAHORE_LAT,
+    SEVERE_RAIN,
+    only_in,
+)
 from tests.test_analyst import submit
 from tests.test_auth import signed_in
 
@@ -89,13 +96,23 @@ class TestDrafts:
         self, client: AsyncClient, upstream: Upstream
     ) -> None:
         await cycle(client, upstream, SEVERE_RAIN)
-        # The active alert is unchanged until approval, so this drafts again
-        await cycle(client, upstream, SEVERE_RAIN)
+        # Lahore's draft still fits, so only Karachi gets a new one
+        upstream.payload_for = lambda lat, _lon: (
+            SEVERE_RAIN
+            if lat in (LAHORE_LAT, KARACHI_CENTRAL_LAT)
+            else RECORDED_FORECAST
+        )
+        response = await client.post("/api/runs", headers=ADMIN)
+        assert response.json()["status"] == "succeeded"
 
         await as_reviewer(client)
         first, second = await queue(client)
 
         assert first["id"] < second["id"]
+        assert (first["district_id"], second["district_id"]) == (
+            "lahore",
+            "karachi-central",
+        )
 
 
 class TestApproval:
@@ -138,6 +155,35 @@ class TestApproval:
         assert (oldest["id"], oldest["status"]) == (severe["id"], "superseded")
         detail = (await client.get(f"/api/alerts/{severe['id']}")).json()
         assert detail["superseded_by_id"] == extreme["id"]
+
+
+class TestWhatChanged:
+    async def test_a_replacement_shows_what_changed_since_the_live_alert(
+        self, client: AsyncClient, upstream: Upstream
+    ) -> None:
+        await cycle(client, upstream, SEVERE_RAIN)
+        await as_reviewer(client)
+        (severe,) = await queue(client)
+        await decide(client, severe["id"], {"action": "approve"})
+        await cycle(client, upstream, EXTREME_RAIN)
+        (extreme,) = await queue(client)
+
+        detail = (await client.get(f"/api/review/alerts/{extreme['id']}")).json()
+
+        assert detail["changes"] == [
+            {"field": "severity", "live": "severe", "draft": "extreme"}
+        ]
+
+    async def test_a_first_draft_has_nothing_to_compare(
+        self, client: AsyncClient, upstream: Upstream
+    ) -> None:
+        await cycle(client, upstream, SEVERE_RAIN)
+        await as_reviewer(client)
+        (draft,) = await queue(client)
+
+        detail = (await client.get(f"/api/review/alerts/{draft['id']}")).json()
+
+        assert detail["changes"] == []
 
 
 class TestRejection:
@@ -243,10 +289,12 @@ class TestRevisionRequests:
         assert brief["reviewer_note"] == "wording: Name the low-lying areas at risk."
         (redraft,) = await queue(client)
         assert redraft["id"] != draft["id"]
-        # The request is answered, so a further cycle carries no note
+        # The request is answered, so the next draft, for worse rain, carries no note
         assert await queue(client, status="revision_requested") == []
-        await cycle(client, upstream, SEVERE_RAIN)
+        model.turns = [submit(severity="extreme")]
+        await cycle(client, upstream, EXTREME_RAIN)
         brief = json.loads(model.draft_requests[-1]["messages"][1]["content"])
+        assert brief["severity"] == "extreme"
         assert "reviewer_note" not in brief
 
     async def test_a_first_draft_carries_no_note(

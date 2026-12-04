@@ -4,7 +4,15 @@ from datetime import date
 
 import pytest
 
-from ews.alerts.lifecycle import Action, ActiveAlert, certainty, decide, urgency
+from ews.alerts.lifecycle import (
+    Action,
+    ActiveAlert,
+    Decision,
+    certainty,
+    decide,
+    decide_with_draft,
+    urgency,
+)
 from ews.alerts.text import write_alert_text
 from ews.screening.rules import Level, Signal
 
@@ -77,6 +85,61 @@ class TestDecide:
 
     def test_expires_once_the_window_has_passed(self) -> None:
         assert decide(active(), None, date(2026, 10, 11)) is Action.EXPIRE
+
+
+class TestDecideWithDraft:
+    """Test cases for decide_with_draft: an alert's lifecycle while a draft waits"""
+
+    def test_a_changed_signal_replaces_the_waiting_draft(self) -> None:
+        decision = decide_with_draft(
+            None,
+            active(severity="moderate"),
+            signal(level="moderate", expires=date(2026, 10, 11)),
+            TODAY,
+        )
+
+        assert decision == Decision(alert=Action.ISSUE, draft=Action.SUPERSEDE)
+
+    def test_an_unchanged_signal_writes_no_new_draft(self) -> None:
+        decision = decide_with_draft(None, active(), signal(), TODAY)
+
+        assert decision == Decision(alert=Action.NONE, draft=Action.KEEP)
+
+    def test_an_unchanged_draft_leaves_the_live_alert_as_it_is(self) -> None:
+        decision = decide_with_draft(
+            active(severity="moderate"), active(), signal(), TODAY
+        )
+
+        assert decision == Decision(alert=Action.KEEP, draft=Action.KEEP)
+
+    def test_escalation_replaces_the_draft_and_the_live_alert(self) -> None:
+        decision = decide_with_draft(
+            active(severity="moderate"),
+            active(severity="moderate", expires=date(2026, 10, 11)),
+            signal(level="extreme"),
+            TODAY,
+        )
+
+        assert decision == Decision(alert=Action.SUPERSEDE, draft=Action.SUPERSEDE)
+
+    def test_a_draft_is_withdrawn_when_the_live_alert_matches_again(self) -> None:
+        decision = decide_with_draft(
+            active(), active(severity="extreme"), signal(), TODAY
+        )
+
+        assert decision == Decision(alert=Action.KEEP, draft=Action.CANCEL)
+
+    def test_a_draft_is_withdrawn_when_its_signal_ends(self) -> None:
+        decision = decide_with_draft(active(), active(severity="extreme"), None, TODAY)
+
+        assert decision == Decision(alert=Action.CANCEL, draft=Action.CANCEL)
+
+    def test_a_draft_and_alert_expire_once_their_window_has_passed(self) -> None:
+        later = date(2026, 10, 12)
+
+        decision = decide_with_draft(active(), active(severity="extreme"), None, later)
+
+        assert decision == Decision(alert=Action.EXPIRE, draft=Action.EXPIRE)
 
 
 class TestUrgencyAndCertainty:

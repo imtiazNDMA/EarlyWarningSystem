@@ -684,6 +684,21 @@ export interface components {
             province: string;
         };
         /**
+         * Change
+         * @description One way a draft differs from the live alert it would replace.
+         */
+        Change: {
+            /** Draft */
+            draft: string;
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "severity" | "onset" | "expires";
+            /** Live */
+            live: string;
+        };
+        /**
          * CheckResult
          * @description Outcome of one dependency check.
          */
@@ -784,6 +799,8 @@ export interface components {
              * @enum {string}
              */
             certainty: "likely" | "possible";
+            /** Changes */
+            changes: components["schemas"]["Change"][];
             /** District Id */
             district_id: string;
             /** District Name */

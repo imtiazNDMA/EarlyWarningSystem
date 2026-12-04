@@ -15,7 +15,7 @@ from ews.alerts.lifecycle import (
     Certainty,
     Urgency,
     certainty,
-    decide,
+    decide_with_draft,
     urgency,
 )
 from ews.alerts.models import Alert, AlertReview
@@ -25,6 +25,13 @@ from ews.screening.rules import DailyValue, Signal
 
 # A superseded alert is ended when a reviewer approves its replacement
 ENDED_STATUS = {
+    Action.CANCEL: "cancelled",
+    Action.EXPIRE: "expired",
+}
+
+# What becomes of a draft still awaiting review that no longer fits the signal
+PENDING_ENDED_STATUS = {
+    Action.SUPERSEDE: "superseded",
     Action.CANCEL: "cancelled",
     Action.EXPIRE: "expired",
 }
@@ -77,6 +84,9 @@ class Planned:
     signal: Signal | None
     # First day of the forecast the decision was made against
     today: dt.date
+    # A draft still waiting for review, and what happens to it
+    pending: Alert | None = None
+    pending_action: Action = Action.NONE
 
     @property
     def key(self) -> tuple[str, str]:
@@ -113,10 +123,20 @@ async def plan_lifecycle(
     matching alert alone, supersede one whose severity or window changed, and
     cancel or expire one whose signal has gone.
     """
-    active_alerts = (
-        await session.scalars(select(Alert).where(Alert.status == "active"))
+    current = (
+        await session.scalars(
+            select(Alert)
+            .where(Alert.status.in_(("active", "pending_review")))
+            .order_by(Alert.id)
+        )
     ).all()
-    active_by_key = {(a.district_id, a.hazard): a for a in active_alerts}
+    active_by_key = {
+        (a.district_id, a.hazard): a for a in current if a.status == "active"
+    }
+    # The newest draft awaiting review wins where several are waiting
+    pending_by_key = {
+        (a.district_id, a.hazard): a for a in current if a.status == "pending_review"
+    }
     plan: list[Planned] = []
 
     for screened in screenings:
@@ -128,23 +148,36 @@ async def plan_lifecycle(
         signals = {signal.hazard: signal for signal in screened.signals}
         hazards = set(signals) | {
             hazard
-            for district_id, hazard in active_by_key
+            for district_id, hazard in active_by_key.keys() | pending_by_key.keys()
             if district_id == screened.district_id
             and hazard in screened.assessed_hazards
         }
 
         for hazard in sorted(hazards):
             existing = active_by_key.get((screened.district_id, hazard))
+            pending = pending_by_key.get((screened.district_id, hazard))
             signal = signals.get(hazard)
-            action = decide(
-                ActiveAlert(existing.severity, existing.onset, existing.expires)
-                if existing
-                else None,
-                signal,
-                today,
+            decision = decide_with_draft(
+                _window(existing), _window(pending), signal, today
             )
-            plan.append(Planned(screened, hazard, action, existing, signal, today))
+            plan.append(
+                Planned(
+                    screened,
+                    hazard,
+                    decision.alert,
+                    existing,
+                    signal,
+                    today,
+                    pending,
+                    decision.draft,
+                )
+            )
     return plan
+
+
+def _window(alert: Alert | None) -> ActiveAlert | None:
+    """The parts of an alert the lifecycle decision compares."""
+    return ActiveAlert(alert.severity, alert.onset, alert.expires) if alert else None
 
 
 async def apply_plan(
@@ -183,6 +216,14 @@ async def apply_plan(
         if existing and planned.action in ENDED_STATUS and not held:
             existing.status = ENDED_STATUS[planned.action]
             existing.ended_at = now
+
+        # An out-of-date draft leaves the queue; one being replaced waits for
+        # the new draft, since a held one replaces nothing
+        pending = planned.pending
+        withdrawn = PENDING_ENDED_STATUS.get(planned.pending_action)
+        if pending and withdrawn and (withdrawn != "superseded" or not held):
+            pending.status = withdrawn
+            pending.ended_at = now
 
         if signal is None or not planned.needs_text:
             continue

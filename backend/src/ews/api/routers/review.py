@@ -10,6 +10,7 @@ from typing import Annotated, Literal, Self
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from ews.alerts.models import Alert
 from ews.alerts.review import (
     NotAwaitingReviewError,
     ReasonCategory,
@@ -61,10 +62,32 @@ class ReviewOut(BaseModel):
     at: dt.datetime
 
 
+class Change(BaseModel):
+    """One way a draft differs from the live alert it would replace."""
+
+    field: Literal["severity", "onset", "expires"]
+    live: str
+    draft: str
+
+
 class DraftDetail(AlertDetail):
     """An alert, any alert, with every review decision taken on it."""
 
     reviews: list[ReviewOut]
+    # How it differs from the alert it would replace; empty when it replaces none
+    changes: list[Change]
+
+
+def _changes(live: Alert | None, draft: Alert) -> list[Change]:
+    if live is None:
+        return []
+    return [
+        Change(
+            field=name, live=str(getattr(live, name)), draft=str(getattr(draft, name))
+        )
+        for name in ("severity", "onset", "expires")
+        if getattr(live, name) != getattr(draft, name)
+    ]
 
 
 @router.get("/queue")
@@ -93,6 +116,12 @@ async def _detail(session: SessionDep, alert_id: int) -> DraftDetail:
         {
             **AlertOut.fields_from(alert, district),
             "superseded_by_id": superseded_by_id,
+            "changes": _changes(
+                await session.get(Alert, alert.supersedes_id)
+                if alert.supersedes_id
+                else None,
+                alert,
+            ),
             "reviews": [
                 ReviewOut.model_validate(r) for r in await reviews_of(session, alert.id)
             ],

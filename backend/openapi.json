@@ -545,6 +545,35 @@
         "title": "BoundaryProperties",
         "type": "object"
       },
+      "Change": {
+        "description": "One way a draft differs from the live alert it would replace.",
+        "properties": {
+          "draft": {
+            "title": "Draft",
+            "type": "string"
+          },
+          "field": {
+            "enum": [
+              "severity",
+              "onset",
+              "expires"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "live": {
+            "title": "Live",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "live",
+          "draft"
+        ],
+        "title": "Change",
+        "type": "object"
+      },
       "CheckResult": {
         "description": "Outcome of one dependency check.",
         "properties": {
@@ -865,6 +894,13 @@
             "title": "Certainty",
             "type": "string"
           },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
           "district_id": {
             "title": "District Id",
             "type": "string"
@@ -1059,7 +1095,8 @@
           "supersedes_id",
           "run_id",
           "superseded_by_id",
-          "reviews"
+          "reviews",
+          "changes"
         ],
         "title": "DraftDetail",
         "type": "object"

@@ -10,7 +10,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.alerts.models import Alert
-from tests.conftest import ADMIN_TOKEN, RECORDED_FORECAST, Upstream, approve_drafts
+from tests.conftest import (
+    ADMIN_TOKEN,
+    RECORDED_FORECAST,
+    REVIEWER,
+    REVIEWER_PASSWORD,
+    Upstream,
+    approve_drafts,
+    drafts,
+)
 
 ADMIN = {"X-Admin-Token": ADMIN_TOKEN}
 LAHORE_LAT = "31.461437162052533"
@@ -180,6 +188,62 @@ class TestAlertLifecycle:
         (alert,) = await alerts(client)
 
         assert alert["status"] == "active"
+
+
+async def run_unreviewed(
+    client: AsyncClient, upstream: Upstream, answer: Answer | None
+) -> None:
+    """Run a cycle and leave its drafts waiting for review."""
+    upstream.payload_for = answer
+    response = await client.post("/api/runs", headers=ADMIN)
+    assert response.json()["status"] == "succeeded"
+
+
+class TestDraftsAwaitingReview:
+    """Test cases for cycles that run while a draft waits for review"""
+
+    async def test_an_unchanged_signal_adds_no_second_draft(
+        self, client: AsyncClient, upstream: Upstream
+    ) -> None:
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, SEVERE_RAIN))
+        (first,) = await drafts(client, "pending_review")
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, SEVERE_RAIN))
+
+        (still,) = await drafts(client, "pending_review")
+
+        assert still["id"] == first["id"]
+
+    async def test_a_changed_signal_replaces_the_waiting_draft(
+        self, client: AsyncClient, upstream: Upstream
+    ) -> None:
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, SEVERE_RAIN))
+        (older,) = await drafts(client, "pending_review")
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, EXTREME_RAIN))
+
+        (newer,) = await drafts(client, "pending_review")
+
+        assert newer["severity"] == "extreme"
+        assert newer["id"] != older["id"]
+        await client.post(
+            "/api/auth/login",
+            json={"username": REVIEWER, "password": REVIEWER_PASSWORD},
+        )
+        replaced = await client.get(f"/api/review/alerts/{older['id']}")
+        assert replaced.json()["status"] == "superseded"
+        approve = await client.post(
+            f"/api/review/alerts/{older['id']}/transitions",
+            json={"action": "approve"},
+        )
+        assert approve.status_code == 409
+
+    async def test_a_draft_whose_signal_ends_leaves_the_queue(
+        self, client: AsyncClient, upstream: Upstream
+    ) -> None:
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, SEVERE_RAIN))
+        await run_unreviewed(client, upstream, None)
+
+        assert await drafts(client, "pending_review") == []
+        assert await alerts(client) == []
 
 
 class TestListAlerts:
