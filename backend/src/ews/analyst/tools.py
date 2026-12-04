@@ -46,6 +46,10 @@ class ToolResult:
 
     ok: bool
     content: str
+    # How many entries the result holds; None when it is not a list
+    items: int | None = None
+    # Forecast snapshots the result was read from
+    snapshot_ids: tuple[int, ...] = ()
 
 
 def definition(name: str, arguments: type[BaseModel]) -> dict[str, Any]:
@@ -115,7 +119,19 @@ class Toolbox:
         except ValidationError as error:
             problems = error.errors(include_url=False, include_input=False)
             return ToolResult(False, f"Invalid arguments: {json.dumps(problems)}")
-        return ToolResult(True, json.dumps(await handler(parsed), default=str))
+        data = await handler(parsed)
+        return ToolResult(
+            True,
+            json.dumps(data, default=str),
+            items=len(data) if isinstance(data, list) else 1,
+            snapshot_ids=tuple(
+                entry["snapshot_id"]
+                for entry in data
+                if isinstance(entry, dict) and "snapshot_id" in entry
+            )
+            if isinstance(data, list)
+            else (),
+        )
 
     async def _forecast(self, arguments: GetForecast) -> object:
         return [

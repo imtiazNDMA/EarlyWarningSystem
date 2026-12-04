@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { api, type MonitoringOverview } from '../../api/client'
+import { api, type MonitoringOverview, type RunTimeline } from '../../api/client'
 import { ApiError } from '../review/queries'
 
 /** The staff overview, refreshed every 30 seconds while the page is open. */
@@ -14,5 +14,19 @@ export function useMonitoringOverview(enabled: boolean) {
     },
     enabled,
     refetchInterval: 30 * 1000,
+  })
+}
+
+/** One run's private timeline: stages, tool outcomes and cited evidence. */
+export function useRunTimeline(runId: number) {
+  return useQuery({
+    queryKey: ['monitoring', 'timeline', runId],
+    queryFn: async (): Promise<RunTimeline> => {
+      const { data, response } = await api.GET('/api/monitoring/runs/{run_id}/timeline', {
+        params: { path: { run_id: runId } },
+      })
+      if (!data) throw new ApiError('The run timeline could not be loaded.', response.status)
+      return data
+    },
   })
 }

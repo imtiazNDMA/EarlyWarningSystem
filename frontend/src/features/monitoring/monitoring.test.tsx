@@ -98,6 +98,10 @@ describe('MonitoringPage overview', () => {
     const runs = within(cycles).getByRole('table', { name: 'Recent cycles' })
     expect(runs).toHaveTextContent('Run 7')
     expect(runs).toHaveTextContent('3 signals')
+    expect(within(runs).getByRole('link', { name: 'Run 7' })).toHaveAttribute(
+      'href',
+      '/monitoring?run=7',
+    )
     expect(screen.getByRole('region', { name: 'Database' })).toHaveTextContent('OK')
   })
 

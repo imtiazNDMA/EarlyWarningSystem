@@ -2,6 +2,7 @@
 
 import asyncio
 import datetime as dt
+import re
 import time
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
@@ -97,6 +98,51 @@ def public_payload(event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# What staff monitoring adds to the public view: durations, tool arguments and
+# sizes, a failed tool's own error, and which model served. Never a successful
+# tool's output, a prompt or model reasoning beyond the submitted assessment
+PRIVATE_EXTRA_FIELDS: dict[str, tuple[str, ...]] = {
+    "step_finished": ("duration_ms",),
+    "step_failed": ("duration_ms",),
+    "tool_called": ("arguments",),
+    "tool_result": ("items", "snapshot_ids", "duration_ms"),
+    "assessment": ("provider", "model", "prompt_version", "model_turns", "duration_ms"),
+    "analysis_failed": ("duration_ms",),
+}
+# Argument names whose values are never shown, even to staff
+_SECRET_NAME = re.compile(r"key|token|secret|password|authori[sz]ation|cookie", re.I)
+REDACTED = "[redacted]"
+
+
+def _redacted(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            name: REDACTED if _SECRET_NAME.search(str(name)) else _redacted(item)
+            for name, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_redacted(item) for item in value]
+    return value
+
+
+def private_payload(event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """The staff view of an event's payload: public fields and allowed extras."""
+    shown = public_payload(event_type, payload)
+    for name in PRIVATE_EXTRA_FIELDS.get(event_type, ()):
+        if name in payload:
+            shown[name] = (
+                _redacted(payload[name]) if name == "arguments" else payload[name]
+            )
+    # A failed tool's result is its own error message, not data
+    if (
+        event_type == "tool_result"
+        and payload.get("ok") is False
+        and "result" in payload
+    ):
+        shown["error"] = payload["result"]
+    return shown
+
+
 class RunRecorder:
     """Appends events to one run's log, each committed as soon as it happens.
 
@@ -136,15 +182,33 @@ class RunRecorder:
         """
         await self.emit("step_started", step=name)
         outcome: dict[str, Any] = {}
+        started = time.monotonic()
         try:
             yield outcome
         except SourceError as error:
-            await self.emit("step_failed", step=name, error=str(error))
+            await self.emit(
+                "step_failed",
+                step=name,
+                error=str(error),
+                duration_ms=elapsed_ms(started),
+            )
             raise
         except Exception as error:
-            await self.emit("step_failed", step=name, error=type(error).__name__)
+            await self.emit(
+                "step_failed",
+                step=name,
+                error=type(error).__name__,
+                duration_ms=elapsed_ms(started),
+            )
             raise
-        await self.emit("step_finished", step=name, **outcome)
+        await self.emit(
+            "step_finished", step=name, **outcome, duration_ms=elapsed_ms(started)
+        )
+
+
+def elapsed_ms(started: float) -> int:
+    """Whole milliseconds since a ``time.monotonic()`` reading."""
+    return round((time.monotonic() - started) * 1000)
 
 
 class RunEventLog:

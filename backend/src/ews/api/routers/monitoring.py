@@ -11,16 +11,20 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.api.dependencies import LLMGatewayDep, SessionDep, SettingsDep, require_role
 from ews.api.routers.cycles import RunOut
 from ews.api.routers.health import check_database, check_llm
 from ews.auth.models import User
+from ews.cycles.events import EventType, events_after, private_payload
+from ews.cycles.models import Run, RunEvent
 from ews.cycles.schedule import cycle_stats, next_cycle_at
 from ews.cycles.service import list_runs
+from ews.sources.models import SourceSnapshot
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/monitoring", tags=["monitoring"])
@@ -161,4 +165,145 @@ async def overview(
         ),
         schedule=schedule_panel,
         cycles=cycles_panel,
+    )
+
+
+class SnapshotRef(BaseModel):
+    """A forecast snapshot an event relied on."""
+
+    snapshot_id: int
+    # Null when no such snapshot is stored
+    fetched_at: dt.datetime | None
+    # Older than the forecast age limit when the event happened; null if unknown
+    stale: bool | None
+
+
+class CitedEvidence(BaseModel):
+    snapshots: list[SnapshotRef]
+    # The tool found nothing to return
+    empty: bool
+
+
+class TimelineEvent(BaseModel):
+    seq: int
+    at: dt.datetime
+    type: EventType
+    # The staff view: public fields plus durations, arguments and errors
+    payload: dict[str, object]
+    # For events that cite forecast snapshots; null for the rest
+    evidence: CitedEvidence | None
+
+
+class Stage(BaseModel):
+    """One step of the cycle graph and what happened inside it."""
+
+    name: str
+    # incomplete: the log has no end for this step
+    status: Literal["succeeded", "failed", "incomplete"]
+    started_at: dt.datetime
+    duration_ms: int | None
+    events: list[TimelineEvent]
+
+
+class RunTimeline(BaseModel):
+    run: RunOut
+    stages: list[Stage]
+    # Events outside any step: the run starting, failing and finishing
+    events: list[TimelineEvent]
+    # Positions absent from the log, which numbers events from 1 without gaps
+    missing_seqs: list[int]
+    # No gaps, every step ended, and a finished run logged its end
+    complete: bool
+
+
+def _cited(event: RunEvent) -> list[int] | None:
+    if event.type == "signal_raised" and "snapshot_id" in event.payload:
+        return [int(event.payload["snapshot_id"])]
+    if event.type == "tool_result" and "snapshot_ids" in event.payload:
+        return [int(i) for i in event.payload["snapshot_ids"]]
+    return None
+
+
+@router.get("/runs/{run_id}/timeline")
+async def run_timeline(
+    run_id: int, _admin: AdminDep, session: SessionDep, settings: SettingsDep
+) -> RunTimeline:
+    """A run's log as stages, with tool outcomes, durations and cited evidence."""
+    run = await session.get(Run, run_id)
+    if run is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such run.")
+    log = await events_after(session, run_id, 0)
+
+    cited = {i for event in log for i in _cited(event) or []}
+    fetched: dict[int, dt.datetime] = {}
+    if cited:
+        rows = await session.execute(
+            select(SourceSnapshot.id, SourceSnapshot.fetched_at).where(
+                SourceSnapshot.id.in_(cited)
+            )
+        )
+        fetched = {snapshot_id: at for snapshot_id, at in rows}
+    max_age = dt.timedelta(seconds=settings.forecast_max_age_seconds)
+
+    def entry(event: RunEvent) -> TimelineEvent:
+        ids = _cited(event)
+        evidence = None
+        if ids is not None:
+            evidence = CitedEvidence(
+                snapshots=[
+                    SnapshotRef(
+                        snapshot_id=i,
+                        fetched_at=fetched.get(i),
+                        stale=None
+                        if i not in fetched
+                        else event.at - fetched[i] > max_age,
+                    )
+                    for i in ids
+                ],
+                empty=event.payload.get("items") == 0,
+            )
+        return TimelineEvent(
+            seq=event.seq,
+            at=event.at,
+            type=event.type,
+            payload=private_payload(event.type, event.payload),
+            evidence=evidence,
+        )
+
+    stages: list[Stage] = []
+    outside: list[TimelineEvent] = []
+    open_stage: Stage | None = None
+    for event in log:
+        item = entry(event)
+        if event.type == "step_started":
+            open_stage = Stage(
+                name=str(event.payload.get("step")),
+                status="incomplete",
+                started_at=event.at,
+                duration_ms=None,
+                events=[item],
+            )
+            stages.append(open_stage)
+        elif open_stage is not None:
+            open_stage.events.append(item)
+            if event.type in ("step_finished", "step_failed"):
+                open_stage.status = (
+                    "succeeded" if event.type == "step_finished" else "failed"
+                )
+                open_stage.duration_ms = event.payload.get("duration_ms")
+                open_stage = None
+        else:
+            outside.append(item)
+
+    seqs = [event.seq for event in log]
+    missing = sorted(set(range(1, max(seqs, default=0) + 1)) - set(seqs))
+    ended = run.status == "running" or any(e.type == "run_finished" for e in log)
+    return RunTimeline(
+        run=RunOut.model_validate(run),
+        stages=stages,
+        events=outside,
+        missing_seqs=missing,
+        complete=not missing
+        and ended
+        and all(stage.status != "incomplete" for stage in stages),
     )
