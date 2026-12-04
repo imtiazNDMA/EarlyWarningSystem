@@ -54,3 +54,27 @@ export function hazardDays(signals: Signal[], districtId: string): Map<string, H
   }
   return days
 }
+
+const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short' })
+const DAY_MONTH = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
+
+/** Parse a YYYY-MM-DD date as a local calendar day, not a UTC instant. */
+export function calendarDay(isoDate: string): Date {
+  const [year, month, day] = isoDate.split('-').map(Number)
+  return new Date(year, month - 1, day)
+}
+
+/** "Sat" */
+export function weekday(isoDate: string): string {
+  return WEEKDAY.format(calendarDay(isoDate))
+}
+
+/** "Sat 5 Dec" */
+export function dayLabel(isoDate: string): string {
+  return `${weekday(isoDate)} ${DAY_MONTH.format(calendarDay(isoDate))}`
+}
+
+/** "4°", or a dash when the value is missing. */
+export function degrees(value: number | null): string {
+  return value === null ? '–' : `${Math.round(value)}°`
+}
