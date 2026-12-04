@@ -27,6 +27,7 @@ from ews.alerts.service import (
     plan_lifecycle,
 )
 from ews.alerts.text import write_alert_text
+from ews.alerts.times import window
 from ews.analyst.agent import analyse
 from ews.analyst.assessment import HazardAssessment, assessed_signal
 from ews.analyst.tools import Toolbox
@@ -377,6 +378,7 @@ class _Cycle:
                 days,
                 signals,
                 frozenset(rule.hazard for rule in rules),
+                forecast_issued_at=snapshot.fetched_at,
             )
         )
 
@@ -562,6 +564,10 @@ def _facts(planned: Planned, signal: Signal) -> Facts:
         onset=signal.onset,
         expires=signal.expires,
         evidence=evidence_for(signal, planned.screened),
+        times=(
+            *window(signal.onset, signal.expires),
+            *filter(None, [planned.screened.forecast_issued_at]),
+        ),
     )
 
 

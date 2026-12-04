@@ -59,7 +59,8 @@ TRANSLITERATIONS = {
 }
 
 # Latin letters allowed in Urdu text: the parts of units and of "PM2.5"
-LATIN_UNITS = frozenset({"mm", "cm", "km", "h", "c", "pm", "g", "m"})
+# Units, and the time zone a stated time is in
+LATIN_UNITS = frozenset({"mm", "cm", "km", "h", "c", "pm", "g", "m", "pkt"})
 
 # In calendar order, matching ``verifier.MONTHS``
 URDU_MONTHS = (

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { pkt } from '../../lib/pkt'
 import { SignInForm } from '../auth/SignInForm'
 import { canReview, useMe } from '../auth/queries'
 import { LEVEL_LABELS, hazardLabel } from '../signals/signals'
@@ -7,12 +8,6 @@ import { DecisionForm } from './DecisionForm'
 import { DraftView } from './DraftView'
 import { signedOut, useDraft, useReviewQueue } from './queries'
 
-const ISSUED = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-})
 
 /** The reviewer's workspace: drafts awaiting review, and the one being decided. */
 export function ReviewPage() {
@@ -85,7 +80,7 @@ export function ReviewPage() {
                     {hazardLabel(d.hazard)} · {LEVEL_LABELS[d.severity]}
                   </span>
                   <span className="block font-mono text-xs text-ink/55">
-                    {ISSUED.format(new Date(d.issued_at))}
+                    {pkt(d.issued_at)}
                   </span>
                 </button>
               </li>

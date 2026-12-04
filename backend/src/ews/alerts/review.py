@@ -70,6 +70,7 @@ async def decide_draft(
         ):
             active.status = "superseded"
             active.ended_at = now
+        alert.effective_at = now
     else:
         alert.ended_at = now
     alert.status = STATUS_AFTER[action]

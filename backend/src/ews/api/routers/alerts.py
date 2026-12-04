@@ -52,6 +52,14 @@ class AlertOut(BaseModel):
     certainty: Certainty
     onset: dt.date
     expires: dt.date
+    # The window as times, stored in UTC; shown in Pakistan Standard Time
+    onset_at: dt.datetime
+    expires_at: dt.datetime
+    # When the forecast behind it was fetched, and when approval put it in force
+    forecast_issued_at: dt.datetime | None
+    effective_at: dt.datetime | None
+    # 1 for the first alert for a district and hazard, one more per replacement
+    version: int
     headline_en: str
     body_en: str
     instructions_en: str
@@ -82,6 +90,11 @@ class AlertOut(BaseModel):
             "certainty": alert.certainty,
             "onset": alert.onset,
             "expires": alert.expires,
+            "onset_at": alert.onset_at,
+            "expires_at": alert.expires_at,
+            "forecast_issued_at": alert.forecast_issued_at,
+            "effective_at": alert.effective_at,
+            "version": alert.version,
             "headline_en": alert.headline_en,
             "body_en": alert.body_en,
             "instructions_en": alert.instructions_en,

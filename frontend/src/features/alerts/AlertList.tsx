@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import type { Alert } from '../../api/client'
 import { LEVEL_COLOURS, LEVEL_LABELS, hazardLabel } from '../signals/signals'
+import { AlertTimes } from './AlertTimes'
 
 const DAY_MONTH = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
 
@@ -22,7 +23,8 @@ export type OpenRun = (runId: number) => void
 function EvidenceTable({ alert, onOpenRun }: { alert: Alert; onOpenRun?: OpenRun }) {
   return (
     <div className="mt-3 border-t border-line/25 pt-2.5">
-      <p className="type-label text-ink/55">Forecast evidence</p>
+      <AlertTimes alert={alert} testId="alert-times" />
+      <p className="type-label mt-2 text-ink/55">Forecast evidence</p>
       <div className="mt-1.5 overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className="font-mono text-ink/55">
