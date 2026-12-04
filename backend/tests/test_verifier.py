@@ -177,3 +177,37 @@ class TestRuleBasedText:
         text = write_alert_text(signal, "Lahore")
 
         assert verify(AlertDraft(**vars(text)), FACTS) == []
+
+
+class TestTimes:
+    """Test cases for clock times, which must be the alert's own times in PKT"""
+
+    # The forecast was fetched at 14:00 PKT on 8 October; the window opens at
+    # 00:00 PKT on 9 October
+    TIMED = Facts(
+        hazard="heavy_rain",
+        severity="severe",
+        onset=dt.date(2026, 10, 9),
+        expires=dt.date(2026, 10, 10),
+        evidence=EVIDENCE,
+        times=(
+            dt.datetime(2026, 10, 8, 9, tzinfo=dt.UTC),
+            dt.datetime(2026, 10, 8, 19, tzinfo=dt.UTC),
+            dt.datetime(2026, 10, 10, 19, tzinfo=dt.UTC),
+        ),
+    )
+
+    def test_the_alerts_own_times_are_grounded(self) -> None:
+        body = (
+            "From the forecast issued at 14:00 PKT on 8 October: rainfall peaks at "
+            "120 mm on 9 October, above the threshold of 100 mm, from 00:00 PKT."
+        )
+
+        assert verify(draft(body=body), self.TIMED) == []
+
+    def test_a_time_the_alert_does_not_have_is_rejected(self) -> None:
+        body = "Rainfall peaks at 120 mm on 9 October from 06:30 PKT."
+
+        problems = verify(draft(body=body), self.TIMED)
+
+        assert problems == ['The time "06:30" is not one of the alert\'s times.']

@@ -1,4 +1,5 @@
 import type { Change, DraftDetail } from '../../api/client'
+import { AlertTimes } from '../alerts/AlertTimes'
 import { LEVEL_COLOURS, LEVEL_LABELS, hazardLabel } from '../signals/signals'
 
 const FIELD_LABEL: Record<Change['field'], string> = {
@@ -43,6 +44,10 @@ export function DraftView({ draft }: { draft: DraftDetail }) {
           {draft.urgency}, {draft.certainty} · written by{' '}
           {draft.generated_by === 'model' ? 'the drafting model' : 'rules'}
         </span>
+      </div>
+
+      <div className="mt-2">
+        <AlertTimes alert={draft} testId="draft-times" />
       </div>
 
       <Section title="Replaces the live alert">

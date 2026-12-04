@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Identity,
     Index,
+    Integer,
     String,
     Text,
 )
@@ -44,6 +45,17 @@ class Alert(Base):
     certainty: Mapped[str] = mapped_column(String(20))
     onset: Mapped[dt.date] = mapped_column(Date)
     expires: Mapped[dt.date] = mapped_column(Date)
+    # The same window as times: midnight PKT as onset starts and as expires ends
+    onset_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    # When the forecast behind it was fetched; Open-Meteo states no model run time
+    forecast_issued_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    # When a reviewer's approval put it in force; null until then
+    effective_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # 1 for the first alert for a district and hazard, one more for each replacement
+    version: Mapped[int] = mapped_column(Integer)
     headline_en: Mapped[str] = mapped_column(Text)
     body_en: Mapped[str] = mapped_column(Text)
     instructions_en: Mapped[str] = mapped_column(Text)

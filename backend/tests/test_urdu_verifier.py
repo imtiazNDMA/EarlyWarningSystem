@@ -131,3 +131,22 @@ class TestGlossary:
         text = urdu(headline="لاہور کے لیے بارش کا انتباہ")
 
         assert verify_urdu(text, english, FACTS) == []
+
+
+class TestTimes:
+    """Test cases for the Urdu giving the English's clock times"""
+
+    def test_a_different_time_is_rejected(self) -> None:
+        english = AlertText(
+            headline=ENGLISH.headline,
+            body=ENGLISH.body + " It starts at 05:00 PKT.",
+            instructions=ENGLISH.instructions,
+        )
+        body = urdu().body + " یہ 00:05 بجے شروع ہوگی۔"
+
+        problems = verify_urdu(urdu(body=body), english, FACTS)
+
+        assert problems == [
+            'The Urdu gives the time "00:05", which the English does not.',
+            'The Urdu leaves out the time "05:00" given in the English.',
+        ]

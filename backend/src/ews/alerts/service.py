@@ -20,6 +20,7 @@ from ews.alerts.lifecycle import (
 )
 from ews.alerts.models import Alert, AlertReview
 from ews.alerts.text import AlertText, write_alert_text
+from ews.alerts.times import window
 from ews.districts.models import District
 from ews.screening.rules import DailyValue, Signal
 
@@ -55,6 +56,8 @@ class Screened:
     # Hazard -> urgency and certainty as an analyst judged them; a hazard not
     # listed here gets both from lead time alone
     judgements: Mapping[str, tuple[Urgency, Certainty]] = field(default_factory=dict)
+    # When the snapshot behind the screening was fetched
+    forecast_issued_at: dt.datetime | None = None
 
 
 def evidence_for(signal: Signal, screened: Screened) -> list[dict[str, Any]]:
@@ -265,6 +268,7 @@ async def apply_plan(
                 certainty(signal.onset, planned.today),
             ),
         )
+        onset_at, expires_at = window(signal.onset, signal.expires)
         session.add(
             Alert(
                 district_id=screened.district_id,
@@ -275,6 +279,10 @@ async def apply_plan(
                 certainty=judged_certainty,
                 onset=signal.onset,
                 expires=signal.expires,
+                onset_at=onset_at,
+                expires_at=expires_at,
+                forecast_issued_at=screened.forecast_issued_at,
+                version=existing.version + 1 if existing else 1,
                 headline_en=wording.text.headline,
                 body_en=wording.text.body,
                 instructions_en=wording.text.instructions,

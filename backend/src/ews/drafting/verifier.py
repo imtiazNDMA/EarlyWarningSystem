@@ -13,6 +13,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from ews.alerts.text import AlertText
+from ews.alerts.times import PKT
 from ews.drafting.glossary import (
     HAZARD_TERMS_UR,
     LATIN_UNITS,
@@ -60,6 +61,8 @@ _MONTH_DAY = re.compile(
     rf"\b({_MONTH})\s+(\d{{1,2}})(?:st|nd|rd|th)?\b(?:,?\s+(\d{{4}}))?", re.IGNORECASE
 )
 _ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+# A 24-hour clock time such as 05:00
+_CLOCK = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
 # Names that contain digits but state no quantity
 _NAMED_QUANTITIES = re.compile(r"\bPM\s?(?:2\.5|10)\b", re.IGNORECASE)
 _NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
@@ -86,6 +89,8 @@ class Facts:
     expires: dt.date
     # Evidence rows as stored on an alert: date, value and threshold among them
     evidence: Sequence[Mapping[str, Any]]
+    # The alert's own times (window, forecast issue); the text may state them in PKT
+    times: Sequence[dt.datetime] = ()
 
 
 def verify(draft: AlertDraft, facts: Facts) -> list[str]:
@@ -96,8 +101,10 @@ def verify(draft: AlertDraft, facts: Facts) -> list[str]:
     Each problem is worded so it can be handed back to the drafter.
     """
     text = " ".join((draft.headline, draft.body, draft.instructions))
-    remaining, date_problems = _check_dates(text, facts)
+    remaining, time_problems = _check_times(text, facts)
+    remaining, date_problems = _check_dates(remaining, facts)
     return [
+        *time_problems,
         *date_problems,
         *_check_numbers(remaining, facts),
         *_check_hazards(text, facts),
@@ -111,7 +118,28 @@ def _evidence_dates(facts: Facts) -> set[dt.date]:
     while day <= facts.expires:
         dates.add(day)
         day += dt.timedelta(days=1)
-    return dates
+    return dates | {time.astimezone(PKT).date() for time in facts.times}
+
+
+def _clock(match: re.Match[str]) -> str:
+    """A matched clock time written as HH:MM."""
+    return f"{int(match.group(1)):02d}:{match.group(2)}"
+
+
+def _check_times(text: str, facts: Facts) -> tuple[str, list[str]]:
+    """Every clock time must be one of the alert's times in PKT; return the text
+    with the times removed, and the problems."""
+    allowed = {time.astimezone(PKT).strftime("%H:%M") for time in facts.times}
+    problems: list[str] = []
+
+    def check(match: re.Match[str]) -> str:
+        if _clock(match) not in allowed:
+            problems.append(
+                f'The time "{match.group(0)}" is not one of the alert\'s times.'
+            )
+        return " "
+
+    return _CLOCK.sub(check, text), problems
 
 
 def _check_dates(text: str, facts: Facts) -> tuple[str, list[str]]:
@@ -273,9 +301,15 @@ def _in_english_notation(text: str) -> str:
     return text
 
 
-def _claims(text: str) -> tuple[set[tuple[int, int]], set[float]]:
-    """The dates, as month and day, and the other numbers a text states."""
+def _claims(text: str) -> tuple[set[str], set[tuple[int, int]], set[float]]:
+    """The clock times, the dates as month and day, and the other numbers a text
+    states."""
+    times: set[str] = set()
     dates: set[tuple[int, int]] = set()
+
+    def clock(match: re.Match[str]) -> str:
+        times.add(_clock(match))
+        return " "
 
     def day_month(match: re.Match[str]) -> str:
         day, month, _year = match.groups()
@@ -292,6 +326,7 @@ def _claims(text: str) -> tuple[set[tuple[int, int]], set[float]]:
         dates.add((int(month), int(day)))
         return " "
 
+    text = _CLOCK.sub(clock, text)
     text = _ISO_DATE.sub(iso, text)
     text = _DAY_MONTH.sub(day_month, text)
     text = _MONTH_DAY.sub(month_day, text)
@@ -299,18 +334,27 @@ def _claims(text: str) -> tuple[set[tuple[int, int]], set[float]]:
         float(written.replace(",", ""))
         for written in _NUMBER.findall(_NAMED_QUANTITIES.sub(" ", text))
     }
-    return dates, numbers
+    return times, dates, numbers
 
 
 def _check_equivalence(urdu: str, english: str) -> list[str]:
-    """The Urdu must state the dates and numbers the English states, and no others."""
-    urdu_dates, urdu_numbers = _claims(_in_english_notation(urdu))
-    dates, numbers = _claims(english)
+    """The Urdu must state the times, dates and numbers the English states, and no
+    others."""
+    urdu_times, urdu_dates, urdu_numbers = _claims(_in_english_notation(urdu))
+    times, dates, numbers = _claims(english)
 
     def day(date: tuple[int, int]) -> str:
         return f"{date[1]} {MONTHS[date[0] - 1].capitalize()}"
 
     return [
+        *(
+            f'The Urdu gives the time "{time}", which the English does not.'
+            for time in sorted(urdu_times - times)
+        ),
+        *(
+            f'The Urdu leaves out the time "{time}" given in the English.'
+            for time in sorted(times - urdu_times)
+        ),
         *(
             f'The Urdu gives the date "{day(date)}", which the English does not.'
             for date in sorted(urdu_dates - dates)

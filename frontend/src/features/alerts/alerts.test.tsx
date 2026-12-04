@@ -27,6 +27,11 @@ function alert(overrides: Partial<Alert> = {}): Alert {
     certainty: 'likely',
     onset: '2026-10-09',
     expires: '2026-10-10',
+    onset_at: '2026-10-08T19:00:00Z',
+    expires_at: '2026-10-10T19:00:00Z',
+    forecast_issued_at: '2026-10-08T09:00:00Z',
+    effective_at: null,
+    version: 1,
     headline_en: 'Severe heavy rain alert for Lahore',
     body_en: 'Heavy rain peaks at 120 mm on 9 October.',
     instructions_en: 'Avoid low-lying areas.',
@@ -144,6 +149,15 @@ describe('AlertList', () => {
     expect(screen.getByText('120 mm')).toBeInTheDocument()
     expect(screen.getByText('100 mm')).toBeInTheDocument()
     expect(screen.getByText(/Source snapshot 12/)).toBeInTheDocument()
+  })
+
+  it('gives its forecast, window and version times in Pakistan time', () => {
+    render(<AlertList alerts={[alert({ version: 2 })]} />)
+
+    const times = screen.getByTestId('alert-times')
+    expect(times).toHaveTextContent('Forecast issued 8 Oct, 14:00 PKT')
+    expect(times).toHaveTextContent('In force 9 Oct, 00:00 PKT to 11 Oct, 00:00 PKT')
+    expect(times).toHaveTextContent('Version 2')
   })
 
   it('has an explicit empty state', () => {

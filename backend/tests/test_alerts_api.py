@@ -2,7 +2,7 @@
 
 import copy
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.alerts.models import Alert
 from ews.alerts.service import Screened, apply_plan, plan_lifecycle
+from ews.sources.models import SourceSnapshot
 from tests.conftest import (
     ADMIN_TOKEN,
     RECORDED_FORECAST,
@@ -376,3 +377,43 @@ class TestAlertDetail:
         response = await client.get("/api/alerts/999999")
 
         assert response.status_code == 404
+
+
+class TestAlertTimes:
+    """Test cases for an alert's times and version"""
+
+    async def test_a_draft_has_its_window_in_pakistan_time_and_its_forecast_time(
+        self, client: AsyncClient, upstream: Upstream, db_session: AsyncSession
+    ) -> None:
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, SEVERE_RAIN))
+
+        (draft,) = await drafts(client, "pending_review")
+
+        fetched = await db_session.scalar(
+            select(SourceSnapshot.fetched_at).where(
+                SourceSnapshot.id == draft["evidence"][0]["snapshot_id"]
+            )
+        )
+        assert datetime.fromisoformat(draft["forecast_issued_at"]) == fetched
+        # Midnight in Pakistan (UTC+5) as 9 October starts and as 10 October ends
+        assert datetime.fromisoformat(draft["onset_at"]) == datetime(
+            2026, 10, 8, 19, tzinfo=UTC
+        )
+        assert datetime.fromisoformat(draft["expires_at"]) == datetime(
+            2026, 10, 10, 19, tzinfo=UTC
+        )
+        assert draft["version"] == 1
+        assert draft["effective_at"] is None
+
+    async def test_approval_makes_it_effective_and_a_replacement_is_the_next_version(
+        self, client: AsyncClient, upstream: Upstream
+    ) -> None:
+        await run_cycle(client, upstream, only_in(LAHORE_LAT, SEVERE_RAIN))
+        (live,) = await alerts(client)
+        await run_unreviewed(client, upstream, only_in(LAHORE_LAT, EXTREME_RAIN))
+
+        (draft,) = await drafts(client, "pending_review")
+
+        assert live["effective_at"] is not None
+        assert draft["supersedes_id"] == live["id"]
+        assert draft["version"] == 2
