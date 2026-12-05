@@ -26,6 +26,7 @@ services:
       EWS_LLM_BASE_URL: ${EWS_LLM_BASE_URL:-}
       EWS_LLM_MODEL: ${EWS_LLM_MODEL:-}
       EWS_LLM_API_KEY: ${EWS_LLM_API_KEY:-}
+      EWS_LLM_FALLBACK_API_KEY: ${EWS_LLM_FALLBACK_API_KEY:-}
       # Read by the API to report the schedule; the worker acts on them
       EWS_CYCLE_INTERVAL_MINUTES: ${EWS_CYCLE_INTERVAL_MINUTES:-180}
       EWS_CYCLE_TIMEOUT_MINUTES: ${EWS_CYCLE_TIMEOUT_MINUTES:-60}
@@ -61,6 +62,7 @@ services:
       EWS_LLM_BASE_URL: ${EWS_LLM_BASE_URL:-}
       EWS_LLM_MODEL: ${EWS_LLM_MODEL:-}
       EWS_LLM_API_KEY: ${EWS_LLM_API_KEY:-}
+      EWS_LLM_FALLBACK_API_KEY: ${EWS_LLM_FALLBACK_API_KEY:-}
     depends_on:
       # The API applies migrations and loads the district registry at start
       api:

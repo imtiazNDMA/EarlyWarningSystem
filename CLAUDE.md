@@ -70,7 +70,9 @@ npm run generate:api
 - `ews.llm.gateway.LLMGateway` owns all model access. Callers pass a Pydantic type to
   `complete()` and get a validated object plus the `LLMCall` record of what served it.
   Provider defaults live in `PROVIDER_DEFAULTS`; `EWS_LLM_PROVIDER` selects LM Studio
-  or Groq. Tests script the provider with `httpx.MockTransport` and never call a model.
+  or Groq. With `EWS_LLM_FALLBACK_API_KEY` set, an availability check that finds LM
+  Studio unavailable routes calls to Groq until the next check (once per run). Tests
+  script the provider with `httpx.MockTransport` and never call a model.
 - Source clients return typed records and raise `SourceError`. Raw payloads are saved
   as `source_snapshots` before use so alerts can cite immutable evidence.
 - Every source request goes through `ews.sources.transport.send`: timeouts, connection

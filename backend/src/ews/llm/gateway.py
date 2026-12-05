@@ -148,6 +148,7 @@ class LLMGateway:
         max_concurrency: int,
         json_mode: dict[str, str] | None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        fallback: "LLMGateway | None" = None,
     ) -> None:
         self._http = http
         self._provider: Provider = provider
@@ -161,6 +162,9 @@ class LLMGateway:
         self._sleep = sleep
         # Cleared for good the first time the provider rejects a JSON schema
         self._schema_supported = True
+        self._fallback = fallback
+        # Chosen by each availability check: this gateway, or its fallback
+        self._serving: LLMGateway = self
 
     @classmethod
     def from_settings(
@@ -172,6 +176,26 @@ class LLMGateway:
         """Build the gateway for the configured provider."""
         defaults = PROVIDER_DEFAULTS[settings.llm_provider]
         key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else ""
+        backup_key = (
+            settings.llm_fallback_api_key.get_secret_value()
+            if settings.llm_fallback_api_key
+            else ""
+        )
+        fallback = None
+        if backup_key and settings.llm_provider != "groq":
+            groq = PROVIDER_DEFAULTS["groq"]
+            fallback = cls(
+                http,
+                provider="groq",
+                base_url=groq.base_url,
+                model=groq.model,
+                api_key=backup_key,
+                temperature=settings.llm_temperature,
+                timeout_seconds=settings.llm_timeout_seconds,
+                max_concurrency=groq.max_concurrency,
+                json_mode=groq.json_mode,
+                sleep=sleep,
+            )
         return cls(
             http,
             provider=settings.llm_provider,
@@ -183,6 +207,7 @@ class LLMGateway:
             max_concurrency=settings.llm_max_concurrency or defaults.max_concurrency,
             json_mode=defaults.json_mode,
             sleep=sleep,
+            fallback=fallback,
         )
 
     async def complete[T: BaseModel](
@@ -203,6 +228,10 @@ class LLMGateway:
             LLMRateLimitError: If a rate limit outlasts the timeout
             LLMError: On a network failure, an error status or a bad response
         """
+        if self._serving is not self:
+            return await self._serving.complete(
+                messages, output_type, prompt_version=prompt_version
+            )
         started = time.monotonic()
         usage = _Usage()
         conversation = list(messages)
@@ -260,6 +289,10 @@ class LLMGateway:
             LLMRateLimitError: If a rate limit outlasts the timeout
             LLMError: On a network failure, an error status or a bad response
         """
+        if self._serving is not self:
+            return await self._serving.call_tools(
+                messages, tools, prompt_version=prompt_version
+            )
         started = time.monotonic()
         usage = _Usage()
         response = await self._post(messages, None, usage, tools)
@@ -283,7 +316,27 @@ class LLMGateway:
         )
 
     async def availability(self, timeout_seconds: float) -> ModelAvailability:
-        """Report whether the configured model can serve a call; never raises."""
+        """Report whether a model can serve calls, and pick which; never raises.
+
+        When the configured model is unavailable and a fallback is, later calls
+        go to the fallback until the next check.
+        """
+        own = await self._own_availability(timeout_seconds)
+        self._serving = self
+        if own.available or self._fallback is None:
+            return own
+        backup = await self._fallback.availability(timeout_seconds)
+        if not backup.available:
+            return ModelAvailability(
+                available=False, message=f"{own.message}; {backup.message}"
+            )
+        logger.warning("%s; falling back to %s", own.message, backup.message)
+        self._serving = self._fallback
+        return ModelAvailability(
+            available=True, message=f"{backup.message} (fallback; {own.message})"
+        )
+
+    async def _own_availability(self, timeout_seconds: float) -> ModelAvailability:
         try:
             async with asyncio.timeout(timeout_seconds):
                 return await self._availability()
