@@ -62,6 +62,8 @@ class Settings(BaseSettings):
     llm_model: str | None = None
     # Required for Groq; LM Studio ignores it
     llm_api_key: SecretStr | None = None
+    # Groq key; when set, Groq serves a run for which LM Studio is unavailable
+    llm_fallback_api_key: SecretStr | None = None
     llm_temperature: float = Field(default=0.2, ge=0)
     # Budget for one model request, including waits on a rate limit
     llm_timeout_seconds: float = Field(default=120.0, gt=0)

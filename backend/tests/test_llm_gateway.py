@@ -513,6 +513,78 @@ class TestAvailability:
         assert availability.message == "lm_studio: timed out"
 
 
+class TestGroqFallback:
+    """Test cases for serving from Groq when LM Studio is unavailable"""
+
+    @staticmethod
+    def routed(lm_studio: httpx.Response | Handler) -> Provider:
+        """LM Studio answers with the given response; Groq lists and completes."""
+
+        def handle(request: httpx.Request) -> httpx.Response:
+            if request.url.host == "localhost":
+                return lm_studio(request) if callable(lm_studio) else lm_studio
+            if request.url.path.endswith("/models"):
+                groq_models = [{"id": "openai/gpt-oss-120b"}]
+                return httpx.Response(200, json={"data": groq_models})
+            return completion(GOOD, model="openai/gpt-oss-120b")
+
+        return Provider(handle)
+
+    async def test_groq_serves_when_lm_studio_has_nothing_loaded(self) -> None:
+        provider = self.routed(httpx.Response(200, json={"data": []}))
+        gateway = gateway_for(provider, llm_fallback_api_key=GROQ_KEY)
+
+        availability = await gateway.availability(timeout_seconds=1)
+        result = await gateway.complete(ASK, Assessment, prompt_version="v1")
+
+        assert availability.available
+        assert availability.message == (
+            "groq: openai/gpt-oss-120b is available "
+            "(fallback; lm_studio: no model is loaded)"
+        )
+        assert result.call.provider == "groq"
+        request = provider.requests[-1]
+        assert str(request.url) == "https://api.groq.com/openai/v1/chat/completions"
+        assert request.headers["authorization"] == f"Bearer {GROQ_KEY}"
+
+    async def test_lm_studio_serves_again_once_it_is_back(self) -> None:
+        models: list[dict[str, str]] = []
+
+        def lm_studio(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/models"):
+                return httpx.Response(200, json={"data": models})
+            return completion(GOOD)
+
+        gateway = gateway_for(self.routed(lm_studio), llm_fallback_api_key=GROQ_KEY)
+        await gateway.availability(timeout_seconds=1)
+
+        models.append({"id": "qwen3-8b", "type": "llm", "state": "loaded"})
+        availability = await gateway.availability(timeout_seconds=1)
+        result = await gateway.complete(ASK, Assessment, prompt_version="v1")
+
+        assert availability.message == "lm_studio: qwen3-8b is loaded"
+        assert result.call.provider == "lm_studio"
+
+    async def test_both_unavailable_reports_both(self) -> None:
+        def refuse(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("connection refused", request=request)
+
+        gateway = gateway_for(Provider(refuse), llm_fallback_api_key=GROQ_KEY)
+
+        availability = await gateway.availability(timeout_seconds=1)
+
+        assert not availability.available
+        assert availability.message == "lm_studio: unreachable; groq: unreachable"
+
+    async def test_no_fallback_without_a_key(self) -> None:
+        provider = self.routed(httpx.Response(200, json={"data": []}))
+
+        availability = await gateway_for(provider).availability(timeout_seconds=1)
+
+        assert availability.message == "lm_studio: no model is loaded"
+        assert len(provider.requests) == 1
+
+
 class TestToolCalls:
     """Test cases for LLMGateway.call_tools"""
 
