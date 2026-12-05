@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api, type HourlyForecast, type HourlyForecastResponse } from '../../api/client'
 import { HourlySection } from './HourlySection'
@@ -46,7 +46,15 @@ function show(day: string, data?: HourlyForecastResponse) {
   return { ...view, showDay: (d: string) => view.rerender(ui(d)) }
 }
 
-afterEach(() => vi.restoreAllMocks())
+// Before the fixture days, so no day shown is today and each starts at noon
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-01T06:00:00Z'))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('HourlySection', () => {
   it('heads the chart with the day', () => {
