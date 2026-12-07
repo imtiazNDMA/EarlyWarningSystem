@@ -117,7 +117,10 @@ async def draft_alert(
     for attempt in range(1, max_revisions + 2):
         try:
             completion = await gateway.complete(
-                messages, AlertDraft, prompt_version=PROMPT_VERSION
+                messages,
+                AlertDraft,
+                prompt_version=PROMPT_VERSION,
+                on_call=recorder.llm_calls("draft", subject["district_id"]),
             )
         except LLMOutputError:
             problems = [STRUCTURE_PROBLEM]

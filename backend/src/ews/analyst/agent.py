@@ -170,7 +170,12 @@ async def _investigate(
     subject = {"district_id": district.id, "hazard": signal.hazard}
 
     for _ in range(max_steps):
-        turn = await gateway.call_tools(messages, tools, prompt_version=PROMPT_VERSION)
+        turn = await gateway.call_tools(
+            messages,
+            tools,
+            prompt_version=PROMPT_VERSION,
+            on_call=recorder.llm_calls("analyse", district.id),
+        )
         calls.append(turn.call)
         messages.append(turn.message)
         if not turn.tool_calls:

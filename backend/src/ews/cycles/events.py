@@ -2,6 +2,7 @@
 
 import asyncio
 import datetime as dt
+import logging
 import re
 import time
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -11,8 +12,11 @@ from typing import Any, Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ews.cycles.models import Run, RunEvent
+from ews.cycles.models import LLMCallRecord, Run, RunEvent
+from ews.llm.gateway import CallOutcome, LLMCall, OnCall
 from ews.sources.errors import SourceError
+
+logger = logging.getLogger(__name__)
 
 # Opens a session of its own, so an event is committed apart from the run's work
 SessionFactory = Callable[[], AsyncSession]
@@ -170,6 +174,29 @@ class RunRecorder:
                 )
             )
             await session.commit()
+
+    def llm_calls(self, node: str, district_id: str) -> OnCall:
+        """A callback that stores each model call made for a district."""
+
+        async def record(call: LLMCall, outcome: CallOutcome) -> None:
+            try:
+                async with self._open_session() as session:
+                    session.add(
+                        LLMCallRecord(
+                            at=dt.datetime.now(dt.UTC),
+                            run_id=self._run_id,
+                            node=node,
+                            district_id=district_id,
+                            outcome=outcome,
+                            **call.model_dump(),
+                        )
+                    )
+                    await session.commit()
+            except Exception:
+                # Statistics must not stop a cycle
+                logger.warning("Could not record a model call", exc_info=True)
+
+        return record
 
     @asynccontextmanager
     async def step(self, name: str) -> AsyncIterator[dict[str, Any]]:
