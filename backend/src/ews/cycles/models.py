@@ -63,6 +63,32 @@ class RunEvent(Base):
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
 
 
+class LLMCallRecord(Base):
+    """One call to the language model, kept for statistics across runs.
+
+    Written on its own session so a rolled-back run keeps its record.
+    """
+
+    __tablename__ = "llm_calls"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    run_id: Mapped[int] = mapped_column(ForeignKey("runs.id"), index=True)
+    # The graph node that asked: analyse, draft or write_urdu
+    node: Mapped[str] = mapped_column(String(20))
+    district_id: Mapped[str] = mapped_column(ForeignKey("districts.id"))
+    provider: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(200))
+    prompt_version: Mapped[str] = mapped_column(String(40))
+    prompt_tokens: Mapped[int] = mapped_column(Integer)
+    completion_tokens: Mapped[int] = mapped_column(Integer)
+    latency_ms: Mapped[int] = mapped_column(Integer)
+    # See ews.llm.gateway.LLMCall.requests
+    requests: Mapped[int] = mapped_column(Integer)
+    # See ews.llm.gateway.CallOutcome
+    outcome: Mapped[str] = mapped_column(String(20))
+
+
 class HazardSignal(Base):
     """A hazard threshold that a district's forecast reached during a run."""
 

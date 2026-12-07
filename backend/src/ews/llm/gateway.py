@@ -4,8 +4,9 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from typing import Any, Literal, Self, TypedDict
 
 import httpx
@@ -67,6 +68,13 @@ class LLMOutputError(LLMError):
     """The model's output did not match the requested type, even after a repair."""
 
 
+class LLMResponseError(LLMError):
+    """The provider answered with something that is not a chat completion."""
+
+
+CallOutcome = Literal["ok", "invalid_output", "timeout", "unavailable"]
+
+
 class Message(TypedDict):
     """One chat message."""
 
@@ -85,6 +93,10 @@ class LLMCall(BaseModel):
     latency_ms: int
     # Requests the provider answered, counting rate-limit retries and the repair
     requests: int
+
+
+# Told of every call, however it ended
+OnCall = Callable[[LLMCall, CallOutcome], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -130,6 +142,7 @@ class _Usage:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     requests: int = 0
+    started: float = field(default_factory=time.monotonic)
 
 
 class LLMGateway:
@@ -211,7 +224,12 @@ class LLMGateway:
         )
 
     async def complete[T: BaseModel](
-        self, messages: Sequence[Message], output_type: type[T], *, prompt_version: str
+        self,
+        messages: Sequence[Message],
+        output_type: type[T],
+        *,
+        prompt_version: str,
+        on_call: OnCall | None = None,
     ) -> Completion[T]:
         """Ask the model for an object of the given type.
 
@@ -219,6 +237,7 @@ class LLMGateway:
             messages: The conversation to send
             output_type: Model the reply must validate against
             prompt_version: Version of the prompt in use, kept on the call record
+            on_call: Told of the call and how it ended, failures included
 
         Returns:
             The validated object and the record of what served it
@@ -230,39 +249,41 @@ class LLMGateway:
         """
         if self._serving is not self:
             return await self._serving.complete(
-                messages, output_type, prompt_version=prompt_version
+                messages, output_type, prompt_version=prompt_version, on_call=on_call
             )
-        started = time.monotonic()
-        usage = _Usage()
-        conversation = list(messages)
-        problems = ""
+        async with self._recorded(prompt_version, on_call) as usage:
+            conversation = list(messages)
+            problems = ""
 
-        # The request itself, then one repair
-        for _ in range(2):
-            reply = await self._generate(conversation, output_type, usage)
-            try:
-                output = output_type.model_validate_json(_json_object(reply))
-            except ValidationError as error:
-                problems = json.dumps(
-                    error.errors(include_url=False, include_input=False), default=str
-                )
-                conversation += [
-                    {"role": "assistant", "content": reply},
-                    {
-                        "role": "user",
-                        "content": "That reply was not valid: "
-                        f"{problems}. Reply again with only the corrected JSON object.",
-                    },
-                ]
-                continue
+            # The request itself, then one repair
+            for _ in range(2):
+                reply = await self._generate(conversation, output_type, usage)
+                try:
+                    output = output_type.model_validate_json(_json_object(reply))
+                except ValidationError as error:
+                    problems = json.dumps(
+                        error.errors(include_url=False, include_input=False),
+                        default=str,
+                    )
+                    conversation += [
+                        {"role": "assistant", "content": reply},
+                        {
+                            "role": "user",
+                            "content": "That reply was not valid: "
+                            f"{problems}. Reply again with only the corrected "
+                            "JSON object.",
+                        },
+                    ]
+                    continue
 
-            call = self._record(usage, started, prompt_version)
-            return Completion(output=output, call=call)
+                call = self._call(usage, prompt_version)
+                return Completion(output=output, call=call)
 
-        raise LLMOutputError(
-            self._provider,
-            f"output did not match {output_type.__name__} after one repair: {problems}",
-        )
+            raise LLMOutputError(
+                self._provider,
+                f"output did not match {output_type.__name__} "
+                f"after one repair: {problems}",
+            )
 
     async def call_tools(
         self,
@@ -270,6 +291,7 @@ class LLMGateway:
         tools: Sequence[Mapping[str, Any]],
         *,
         prompt_version: str,
+        on_call: OnCall | None = None,
     ) -> ToolTurn:
         """Send a tool-calling conversation and return the model's next turn.
 
@@ -281,6 +303,7 @@ class LLMGateway:
             messages: The conversation so far, in chat-completions form
             tools: Tool definitions, in chat-completions form
             prompt_version: Version of the prompt in use, kept on the call record
+            on_call: Told of the call and how it ended, failures included
 
         Returns:
             The assistant message and the tool calls it contains, if any
@@ -291,29 +314,30 @@ class LLMGateway:
         """
         if self._serving is not self:
             return await self._serving.call_tools(
-                messages, tools, prompt_version=prompt_version
+                messages, tools, prompt_version=prompt_version, on_call=on_call
             )
-        started = time.monotonic()
-        usage = _Usage()
-        response = await self._post(messages, None, usage, tools)
-        message = self._message(response, usage)
-        try:
-            tool_calls = [_tool_call(call) for call in message.get("tool_calls") or []]
-        except (KeyError, TypeError, AttributeError) as error:
-            raise LLMError(self._provider, "unusable tool call") from error
-        # Only what the conversation needs: providers add fields of their own,
-        # such as reasoning, that they do not all accept back
-        assistant: dict[str, Any] = {
-            "role": "assistant",
-            "content": message.get("content") or "",
-        }
-        if message.get("tool_calls"):
-            assistant["tool_calls"] = message["tool_calls"]
-        return ToolTurn(
-            message=assistant,
-            tool_calls=tool_calls,
-            call=self._record(usage, started, prompt_version),
-        )
+        async with self._recorded(prompt_version, on_call) as usage:
+            response = await self._post(messages, None, usage, tools)
+            message = self._message(response, usage)
+            try:
+                tool_calls = [
+                    _tool_call(call) for call in message.get("tool_calls") or []
+                ]
+            except (KeyError, TypeError, AttributeError) as error:
+                raise LLMResponseError(self._provider, "unusable tool call") from error
+            # Only what the conversation needs: providers add fields of their own,
+            # such as reasoning, that they do not all accept back
+            assistant: dict[str, Any] = {
+                "role": "assistant",
+                "content": message.get("content") or "",
+            }
+            if message.get("tool_calls"):
+                assistant["tool_calls"] = message["tool_calls"]
+            return ToolTurn(
+                message=assistant,
+                tool_calls=tool_calls,
+                call=self._call(usage, prompt_version),
+            )
 
     async def availability(self, timeout_seconds: float) -> ModelAvailability:
         """Report whether a model can serve calls, and pick which; never raises.
@@ -490,23 +514,48 @@ class LLMGateway:
             usage.prompt_tokens += int(tokens.get("prompt_tokens") or 0)
             usage.completion_tokens += int(tokens.get("completion_tokens") or 0)
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
-            raise LLMError(self._provider, "unusable response") from error
+            raise LLMResponseError(self._provider, "unusable response") from error
         usage.model = body.get("model") or usage.model
         return message
 
-    def _record(self, usage: _Usage, started: float, prompt_version: str) -> LLMCall:
-        """Build and log the record of a finished call."""
-        call = LLMCall(
+    @asynccontextmanager
+    async def _recorded(
+        self, prompt_version: str, on_call: OnCall | None
+    ) -> AsyncIterator[_Usage]:
+        """Log one call and report it, however it ends."""
+        usage = _Usage()
+        outcome: CallOutcome = "unavailable"
+        try:
+            yield usage
+            outcome = "ok"
+        except (LLMOutputError, LLMResponseError):
+            outcome = "invalid_output"
+            raise
+        except LLMError as error:
+            if isinstance(error.__cause__, httpx.TimeoutException):
+                outcome = "timeout"
+            raise
+        except asyncio.CancelledError:
+            # A caller's time budget ran out while the model was working
+            outcome = "timeout"
+            raise
+        finally:
+            call = self._call(usage, prompt_version)
+            logger.info("LLM call %s: %s", outcome, call.model_dump_json())
+            if on_call:
+                await on_call(call, outcome)
+
+    def _call(self, usage: _Usage, prompt_version: str) -> LLMCall:
+        """The record of a call as it stands."""
+        return LLMCall(
             provider=self._provider,
             model=usage.model or self._model or "unknown",
             prompt_version=prompt_version,
             prompt_tokens=usage.prompt_tokens,
             completion_tokens=usage.completion_tokens,
-            latency_ms=round((time.monotonic() - started) * 1000),
+            latency_ms=round((time.monotonic() - usage.started) * 1000),
             requests=usage.requests,
         )
-        logger.info("LLM call served: %s", call.model_dump_json())
-        return call
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}

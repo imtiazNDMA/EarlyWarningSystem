@@ -72,7 +72,9 @@ npm run generate:api
   Provider defaults live in `PROVIDER_DEFAULTS`; `EWS_LLM_PROVIDER` selects LM Studio
   or Groq. With `EWS_LLM_FALLBACK_API_KEY` set, an availability check that finds LM
   Studio unavailable routes calls to Groq until the next check (once per run). Tests
-  script the provider with `httpx.MockTransport` and never call a model.
+  script the provider with `httpx.MockTransport` and never call a model. Pass
+  `on_call=recorder.llm_calls(node, district_id)` from a cycle so every call, failed
+  ones too, is stored in `llm_calls` on its own session.
 - Source clients return typed records and raise `SourceError`. Raw payloads are saved
   as `source_snapshots` before use so alerts can cite immutable evidence.
 - Every source request goes through `ews.sources.transport.send`: timeouts, connection
