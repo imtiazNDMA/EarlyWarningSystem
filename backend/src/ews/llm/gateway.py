@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, Self, TypedDict
 
 import httpx
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from ews.core.settings import Settings
 
@@ -82,6 +82,30 @@ class Message(TypedDict):
     content: str
 
 
+AttemptKind = Literal["first", "retry", "repair", "format_fallback"]
+AttemptOutcome = Literal[
+    "ok",
+    "rate_limited",
+    "http_error",
+    "network_error",
+    "timeout",
+    "cancelled",
+    "invalid_response",
+]
+
+
+class LLMAttempt(BaseModel):
+    """One request sent to the provider, whether or not it answered."""
+
+    kind: AttemptKind
+    outcome: AttemptOutcome
+    status_code: int | None = None
+    duration_ms: int
+    # None when the provider reported no count, which is not the same as zero
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+
+
 class LLMCall(BaseModel):
     """What served one call, so a result can be reproduced and compared."""
 
@@ -93,6 +117,9 @@ class LLMCall(BaseModel):
     latency_ms: int
     # Requests the provider answered, counting rate-limit retries and the repair
     requests: int
+    # Time spent waiting for one of this gateway's own concurrency slots
+    slot_wait_ms: int = 0
+    attempts: list[LLMAttempt] = Field(default_factory=list)
 
 
 # Told of every call, however it ended
@@ -143,6 +170,10 @@ class _Usage:
     completion_tokens: int = 0
     requests: int = 0
     started: float = field(default_factory=time.monotonic)
+    # Why the next request is being sent
+    kind: AttemptKind = "first"
+    slot_wait: float = 0.0
+    attempts: list[LLMAttempt] = field(default_factory=list)
 
 
 class LLMGateway:
@@ -256,7 +287,9 @@ class LLMGateway:
             problems = ""
 
             # The request itself, then one repair
-            for _ in range(2):
+            for turn in range(2):
+                if turn:
+                    usage.kind = "repair"
                 reply = await self._generate(conversation, output_type, usage)
                 try:
                     output = output_type.model_validate_json(_json_object(reply))
@@ -432,6 +465,7 @@ class LLMGateway:
                 self._redact(str(error.get("message") or response.text[:200])),
             )
             self._schema_supported = False
+            usage.kind = "format_fallback"
 
         instruction: Message = {
             "role": "system",
@@ -463,20 +497,9 @@ class LLMGateway:
             body["tools"] = tools
 
         waited = 0.0
-        async with self._slots:
+        async with self._slot(usage):
             while True:
-                try:
-                    response = await self._http.post(
-                        f"{self._base_url}/chat/completions",
-                        json=body,
-                        headers=self._headers(),
-                        timeout=self._timeout_seconds,
-                    )
-                except httpx.HTTPError as error:
-                    raise LLMError(
-                        self._provider, f"request failed: {self._redact(str(error))}"
-                    ) from error
-                usage.requests += 1
+                response = await self._send(body, usage)
                 if response.status_code != httpx.codes.TOO_MANY_REQUESTS:
                     return response
 
@@ -492,6 +515,60 @@ class LLMGateway:
                 )
                 await self._sleep(wait)
                 waited += wait
+                usage.kind = "retry"
+
+    @asynccontextmanager
+    async def _slot(self, usage: _Usage) -> AsyncIterator[None]:
+        """Hold a concurrency slot, counting the wait even when it is cut off."""
+        queued = time.monotonic()
+        try:
+            await self._slots.acquire()
+        finally:
+            usage.slot_wait += time.monotonic() - queued
+        try:
+            yield
+        finally:
+            self._slots.release()
+
+    async def _send(self, body: dict[str, Any], usage: _Usage) -> httpx.Response:
+        """Send one request and record it as an attempt, however it ends."""
+        sent = time.monotonic()
+        outcome: AttemptOutcome = "network_error"
+        status_code: int | None = None
+        try:
+            response = await self._http.post(
+                f"{self._base_url}/chat/completions",
+                json=body,
+                headers=self._headers(),
+                timeout=self._timeout_seconds,
+            )
+            status_code = response.status_code
+            if status_code == httpx.codes.OK:
+                outcome = "ok"
+            elif status_code == httpx.codes.TOO_MANY_REQUESTS:
+                outcome = "rate_limited"
+            else:
+                outcome = "http_error"
+        except httpx.HTTPError as error:
+            if isinstance(error, httpx.TimeoutException):
+                outcome = "timeout"
+            raise LLMError(
+                self._provider, f"request failed: {self._redact(str(error))}"
+            ) from error
+        except asyncio.CancelledError:
+            outcome = "cancelled"
+            raise
+        finally:
+            usage.attempts.append(
+                LLMAttempt(
+                    kind=usage.kind,
+                    outcome=outcome,
+                    status_code=status_code,
+                    duration_ms=round((time.monotonic() - sent) * 1000),
+                )
+            )
+        usage.requests += 1
+        return response
 
     def _reply(self, response: httpx.Response, usage: _Usage) -> str:
         """Read the reply text and add the request's token counts to the totals."""
@@ -511,9 +588,13 @@ class LLMGateway:
             if not isinstance(message, dict):
                 raise TypeError("message is not an object")
             tokens = body.get("usage") or {}
-            usage.prompt_tokens += int(tokens.get("prompt_tokens") or 0)
-            usage.completion_tokens += int(tokens.get("completion_tokens") or 0)
+            attempt = usage.attempts[-1]
+            attempt.prompt_tokens = _count(tokens.get("prompt_tokens"))
+            attempt.completion_tokens = _count(tokens.get("completion_tokens"))
+            usage.prompt_tokens += attempt.prompt_tokens or 0
+            usage.completion_tokens += attempt.completion_tokens or 0
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
+            usage.attempts[-1].outcome = "invalid_response"
             raise LLMResponseError(self._provider, "unusable response") from error
         usage.model = body.get("model") or usage.model
         return message
@@ -541,7 +622,9 @@ class LLMGateway:
             raise
         finally:
             call = self._call(usage, prompt_version)
-            logger.info("LLM call %s: %s", outcome, call.model_dump_json())
+            logger.info(
+                "LLM call %s: %s", outcome, call.model_dump_json(exclude={"attempts"})
+            )
             if on_call:
                 await on_call(call, outcome)
 
@@ -555,6 +638,8 @@ class LLMGateway:
             completion_tokens=usage.completion_tokens,
             latency_ms=round((time.monotonic() - usage.started) * 1000),
             requests=usage.requests,
+            slot_wait_ms=round(usage.slot_wait * 1000),
+            attempts=usage.attempts,
         )
 
     def _headers(self) -> dict[str, str]:
@@ -563,6 +648,10 @@ class LLMGateway:
     def _redact(self, text: str) -> str:
         """Remove the API key from text bound for a log or an error."""
         return text.replace(self._api_key, "[redacted]") if self._api_key else text
+
+
+def _count(value: Any) -> int | None:
+    return None if value is None else int(value)
 
 
 def _tool_call(raw: Mapping[str, Any]) -> ToolCall:

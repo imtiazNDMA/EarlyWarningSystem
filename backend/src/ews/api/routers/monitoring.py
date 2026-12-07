@@ -12,18 +12,20 @@ from collections.abc import Awaitable, Callable
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
-from sqlalchemy import select
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from ews.api.dependencies import LLMGatewayDep, SessionDep, SettingsDep, require_role
 from ews.api.routers.cycles import RunOut
 from ews.api.routers.health import check_database, check_llm
 from ews.auth.models import User
 from ews.cycles.events import EventType, events_after, private_payload
-from ews.cycles.models import Run, RunEvent
+from ews.cycles.models import LLMAttemptRecord, LLMCallRecord, Run, RunEvent
 from ews.cycles.schedule import cycle_stats, next_cycle_at
 from ews.cycles.service import list_runs
+from ews.llm.gateway import AttemptKind, AttemptOutcome, CallOutcome
 from ews.sources.models import SourceSnapshot
 
 logger = logging.getLogger(__name__)
@@ -32,6 +34,11 @@ AdminDep = Annotated[User, Depends(require_role("admin"))]
 
 # The overview lists at most this many runs
 RECENT_RUNS = 10
+
+# Inference is reported over this much of the recent past
+LLM_WINDOW_HOURS = 24
+# The drill-down lists at most this many calls
+RECENT_CALLS = 20
 
 # ok: working. failing: the latest attempt failed. stale: overdue.
 # no_samples: nothing has happened yet to report. unavailable: could not be checked
@@ -165,6 +172,146 @@ async def overview(
         ),
         schedule=schedule_panel,
         cycles=cycles_panel,
+    )
+
+
+class AttemptOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    kind: AttemptKind
+    outcome: AttemptOutcome
+    status_code: int | None
+    duration_ms: int
+    prompt_tokens: int | None
+    completion_tokens: int | None
+
+
+class CallOut(BaseModel):
+    id: int
+    at: dt.datetime
+    run_id: int
+    node: str
+    district_id: str
+    provider: str
+    model: str
+    outcome: CallOutcome
+    latency_ms: int
+    slot_wait_ms: int | None
+    attempts: list[AttemptOut]
+
+
+class LLMReport(BaseModel):
+    """Inference over the window. Rates are averages across the whole window,
+    idle time included; they are not the model's decoding speed."""
+
+    status: Literal["ok", "no_samples"]
+    checked_at: dt.datetime
+    window_hours: int
+    calls: int
+    failed_calls: int
+    attempts: int
+    failed_attempts: int
+    retries: int
+    repairs: int
+    # Attempts whose output token count the provider reported
+    attempts_with_usage: int
+    # Known output tokens only; null when no attempt reported any
+    output_tokens: int | None
+    attempts_per_second: float
+    output_tokens_per_second: float | None
+    # 95th percentiles; null without samples
+    p95_latency_ms: float | None
+    p95_slot_wait_ms: float | None
+    # Newest first, at most RECENT_CALLS
+    recent: list[CallOut]
+
+
+def _p95(
+    column: InstrumentedAttribute[int] | InstrumentedAttribute[int | None],
+) -> ColumnElement[float]:
+    return func.percentile_cont(0.95).within_group(column)
+
+
+@router.get("/llm")
+async def llm_report(_admin: AdminDep, session: SessionDep) -> LLMReport:
+    """Model calls and the requests behind them over the last day."""
+    now = dt.datetime.now(dt.UTC)
+    window = dt.timedelta(hours=LLM_WINDOW_HOURS)
+    recent_enough = LLMCallRecord.at >= now - window
+
+    calls = (
+        await session.execute(
+            select(
+                func.count().label("total"),
+                func.count().filter(LLMCallRecord.outcome != "ok").label("failed"),
+                _p95(LLMCallRecord.latency_ms).label("latency"),
+                _p95(LLMCallRecord.slot_wait_ms).label("slot_wait"),
+            ).where(recent_enough)
+        )
+    ).one()
+    attempt = LLMAttemptRecord
+    attempts = (
+        await session.execute(
+            select(
+                func.count().label("total"),
+                func.count().filter(attempt.outcome != "ok").label("failed"),
+                func.count().filter(attempt.kind == "retry").label("retries"),
+                func.count().filter(attempt.kind == "repair").label("repairs"),
+                func.count(attempt.completion_tokens).label("with_usage"),
+                func.sum(attempt.completion_tokens).label("output_tokens"),
+            )
+            .join(LLMCallRecord, LLMCallRecord.id == attempt.call_id)
+            .where(recent_enough)
+        )
+    ).one()
+    recent = (
+        await session.scalars(
+            select(LLMCallRecord)
+            .where(recent_enough)
+            .order_by(LLMCallRecord.id.desc())
+            .limit(RECENT_CALLS)
+        )
+    ).all()
+    made: dict[int, list[AttemptOut]] = {call.id: [] for call in recent}
+    for row in await session.scalars(
+        select(attempt).where(attempt.call_id.in_(made)).order_by(attempt.id)
+    ):
+        made[row.call_id].append(AttemptOut.model_validate(row))
+
+    seconds = window.total_seconds()
+    tokens = attempts.output_tokens
+    return LLMReport(
+        status="ok" if calls.total else "no_samples",
+        checked_at=now,
+        window_hours=LLM_WINDOW_HOURS,
+        calls=calls.total,
+        failed_calls=calls.failed,
+        attempts=attempts.total,
+        failed_attempts=attempts.failed,
+        retries=attempts.retries,
+        repairs=attempts.repairs,
+        attempts_with_usage=attempts.with_usage,
+        output_tokens=tokens,
+        attempts_per_second=attempts.total / seconds,
+        output_tokens_per_second=None if tokens is None else tokens / seconds,
+        p95_latency_ms=calls.latency,
+        p95_slot_wait_ms=calls.slot_wait,
+        recent=[
+            CallOut(
+                id=call.id,
+                at=call.at,
+                run_id=call.run_id,
+                node=call.node,
+                district_id=call.district_id,
+                provider=call.provider,
+                model=call.model,
+                outcome=call.outcome,
+                latency_ms=call.latency_ms,
+                slot_wait_ms=call.slot_wait_ms,
+                attempts=made[call.id],
+            )
+            for call in recent
+        ],
     )
 
 

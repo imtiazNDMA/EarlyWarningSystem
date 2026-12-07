@@ -248,6 +248,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/monitoring/llm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Llm Report
+         * @description Model calls and the requests behind them over the last day.
+         */
+        get: operations["llm_report_api_monitoring_llm_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/monitoring/overview": {
         parameters: {
             query?: never;
@@ -710,6 +730,27 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** AttemptOut */
+        AttemptOut: {
+            /** Completion Tokens */
+            completion_tokens: number | null;
+            /** Duration Ms */
+            duration_ms: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "first" | "retry" | "repair" | "format_fallback";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "ok" | "rate_limited" | "http_error" | "network_error" | "timeout" | "cancelled" | "invalid_response";
+            /** Prompt Tokens */
+            prompt_tokens: number | null;
+            /** Status Code */
+            status_code: number | null;
+        };
         /**
          * BoundaryCollection
          * @description A GeoJSON FeatureCollection of boundary polygons.
@@ -754,6 +795,37 @@ export interface components {
             name_en: string;
             /** Province */
             province: string;
+        };
+        /** CallOut */
+        CallOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Attempts */
+            attempts: components["schemas"]["AttemptOut"][];
+            /** District Id */
+            district_id: string;
+            /** Id */
+            id: number;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Model */
+            model: string;
+            /** Node */
+            node: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "ok" | "invalid_output" | "timeout" | "unavailable";
+            /** Provider */
+            provider: string;
+            /** Run Id */
+            run_id: number;
+            /** Slot Wait Ms */
+            slot_wait_ms: number | null;
         };
         /**
          * Change
@@ -1088,6 +1160,51 @@ export interface components {
             source: string;
             /** Stale */
             stale: boolean;
+        };
+        /**
+         * LLMReport
+         * @description Inference over the window. Rates are averages across the whole window,
+         *     idle time included; they are not the model's decoding speed.
+         */
+        LLMReport: {
+            /** Attempts */
+            attempts: number;
+            /** Attempts Per Second */
+            attempts_per_second: number;
+            /** Attempts With Usage */
+            attempts_with_usage: number;
+            /** Calls */
+            calls: number;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Failed Attempts */
+            failed_attempts: number;
+            /** Failed Calls */
+            failed_calls: number;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /** Output Tokens Per Second */
+            output_tokens_per_second: number | null;
+            /** P95 Latency Ms */
+            p95_latency_ms: number | null;
+            /** P95 Slot Wait Ms */
+            p95_slot_wait_ms: number | null;
+            /** Recent */
+            recent: components["schemas"]["CallOut"][];
+            /** Repairs */
+            repairs: number;
+            /** Retries */
+            retries: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "no_samples";
+            /** Window Hours */
+            window_hours: number;
         };
         /** MonitoringOverview */
         MonitoringOverview: {
@@ -1840,6 +1957,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    llm_report_api_monitoring_llm_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                ews_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LLMReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -12,7 +12,7 @@ from typing import Any, Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ews.cycles.models import LLMCallRecord, Run, RunEvent
+from ews.cycles.models import LLMAttemptRecord, LLMCallRecord, Run, RunEvent
 from ews.llm.gateway import CallOutcome, LLMCall, OnCall
 from ews.sources.errors import SourceError
 
@@ -181,15 +181,19 @@ class RunRecorder:
         async def record(call: LLMCall, outcome: CallOutcome) -> None:
             try:
                 async with self._open_session() as session:
-                    session.add(
-                        LLMCallRecord(
-                            at=dt.datetime.now(dt.UTC),
-                            run_id=self._run_id,
-                            node=node,
-                            district_id=district_id,
-                            outcome=outcome,
-                            **call.model_dump(),
-                        )
+                    row = LLMCallRecord(
+                        at=dt.datetime.now(dt.UTC),
+                        run_id=self._run_id,
+                        node=node,
+                        district_id=district_id,
+                        outcome=outcome,
+                        **call.model_dump(exclude={"attempts"}),
+                    )
+                    session.add(row)
+                    await session.flush()
+                    session.add_all(
+                        LLMAttemptRecord(call_id=row.id, **attempt.model_dump())
+                        for attempt in call.attempts
                     )
                     await session.commit()
             except Exception:
