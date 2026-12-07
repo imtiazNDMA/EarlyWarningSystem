@@ -50,8 +50,19 @@ function overview(overrides: Partial<MonitoringOverview> = {}): MonitoringOvervi
   }
 }
 
-function asAdmin(reply: { status: number; body?: unknown }) {
+const NO_CALLS = {
+  status: 'no_samples',
+  checked_at: '2026-12-04T09:30:00Z',
+  window_hours: 24,
+  recent: [],
+}
+
+function asAdmin(
+  reply: { status: number; body?: unknown },
+  llm: { status: number; body?: unknown } = { status: 200, body: NO_CALLS },
+) {
   fakeApi({
+    'GET /api/monitoring/llm': llm,
     'GET /api/auth/me': { status: 200, body: ADMIN },
     'GET /api/monitoring/overview': reply,
   })
@@ -150,5 +161,58 @@ describe('MonitoringPage overview', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Load again' }))
 
     expect(await screen.findByRole('region', { name: 'Cycles' })).toBeInTheDocument()
+  })
+})
+
+describe('MonitoringPage inference', () => {
+  it('keeps request and token rates apart and says what usage is missing', async () => {
+    const attempt = { kind: 'first', status_code: 200, duration_ms: 900, prompt_tokens: null }
+    asAdmin(
+      { status: 200, body: overview() },
+      {
+        status: 200,
+        body: {
+          ...NO_CALLS,
+          status: 'ok',
+          calls: 1,
+          failed_calls: 0,
+          attempts: 2,
+          failed_attempts: 0,
+          retries: 0,
+          repairs: 1,
+          attempts_with_usage: 1,
+          output_tokens: 20,
+          attempts_per_second: 0.5,
+          output_tokens_per_second: 4.2,
+          p95_latency_ms: 1800,
+          p95_slot_wait_ms: null,
+          recent: [
+            {
+              id: 1,
+              at: '2026-12-04T09:00:00Z',
+              run_id: 7,
+              node: 'write_urdu',
+              district_id: 'lahore',
+              provider: 'lm_studio',
+              model: 'qwen',
+              outcome: 'ok',
+              latency_ms: 1800,
+              slot_wait_ms: 0,
+              attempts: [
+                { ...attempt, outcome: 'ok', completion_tokens: null },
+                { ...attempt, kind: 'repair', outcome: 'ok', completion_tokens: 20 },
+              ],
+            },
+          ],
+        },
+      },
+    )
+    renderWithQuery(<MonitoringPage />)
+
+    const section = await screen.findByRole('region', { name: 'Inference' })
+    expect(await within(section).findByText('0.50')).toBeInTheDocument()
+    expect(within(section).getByText('4.2')).toBeInTheDocument()
+    expect(within(section).getByText('Usage reported for 1 of 2 requests')).toBeInTheDocument()
+    expect(within(section).getByText(/unknown output tokens/)).toBeInTheDocument()
   })
 })

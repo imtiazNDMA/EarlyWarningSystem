@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { api, type MonitoringOverview, type RunTimeline } from '../../api/client'
+import { api, type LlmReport, type MonitoringOverview, type RunTimeline } from '../../api/client'
 import { ApiError } from '../review/queries'
 
 /** The staff overview, refreshed every 30 seconds while the page is open. */
@@ -28,5 +28,18 @@ export function useRunTimeline(runId: number) {
       if (!data) throw new ApiError('The run timeline could not be loaded.', response.status)
       return data
     },
+  })
+}
+
+/** Model calls and their requests over the last day. */
+export function useLlmReport() {
+  return useQuery({
+    queryKey: ['monitoring', 'llm'],
+    queryFn: async (): Promise<LlmReport> => {
+      const { data, response } = await api.GET('/api/monitoring/llm')
+      if (!data) throw new ApiError('The inference report could not be loaded.', response.status)
+      return data
+    },
+    refetchInterval: 60 * 1000,
   })
 }

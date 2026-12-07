@@ -547,6 +547,80 @@
         "title": "AlertOut",
         "type": "object"
       },
+      "AttemptOut": {
+        "properties": {
+          "completion_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Tokens"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "first",
+              "retry",
+              "repair",
+              "format_fallback"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "ok",
+              "rate_limited",
+              "http_error",
+              "network_error",
+              "timeout",
+              "cancelled",
+              "invalid_response"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "prompt_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Tokens"
+          },
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Code"
+          }
+        },
+        "required": [
+          "kind",
+          "outcome",
+          "status_code",
+          "duration_ms",
+          "prompt_tokens",
+          "completion_tokens"
+        ],
+        "title": "AttemptOut",
+        "type": "object"
+      },
       "BoundaryCollection": {
         "description": "A GeoJSON FeatureCollection of boundary polygons.",
         "properties": {
@@ -629,6 +703,86 @@
           "province"
         ],
         "title": "BoundaryProperties",
+        "type": "object"
+      },
+      "CallOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/AttemptOut"
+            },
+            "title": "Attempts",
+            "type": "array"
+          },
+          "district_id": {
+            "title": "District Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "node": {
+            "title": "Node",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "ok",
+              "invalid_output",
+              "timeout",
+              "unavailable"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "slot_wait_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Wait Ms"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "run_id",
+          "node",
+          "district_id",
+          "provider",
+          "model",
+          "outcome",
+          "latency_ms",
+          "slot_wait_ms",
+          "attempts"
+        ],
+        "title": "CallOut",
         "type": "object"
       },
       "Change": {
@@ -1611,6 +1765,131 @@
           "hours"
         ],
         "title": "HourlyForecastOut",
+        "type": "object"
+      },
+      "LLMReport": {
+        "description": "Inference over the window. Rates are averages across the whole window,\nidle time included; they are not the model's decoding speed.",
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "attempts_per_second": {
+            "title": "Attempts Per Second",
+            "type": "number"
+          },
+          "attempts_with_usage": {
+            "title": "Attempts With Usage",
+            "type": "integer"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "failed_attempts": {
+            "title": "Failed Attempts",
+            "type": "integer"
+          },
+          "failed_calls": {
+            "title": "Failed Calls",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "output_tokens_per_second": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens Per Second"
+          },
+          "p95_latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Latency Ms"
+          },
+          "p95_slot_wait_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Slot Wait Ms"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/CallOut"
+            },
+            "title": "Recent",
+            "type": "array"
+          },
+          "repairs": {
+            "title": "Repairs",
+            "type": "integer"
+          },
+          "retries": {
+            "title": "Retries",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "no_samples"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "window_hours": {
+            "title": "Window Hours",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "checked_at",
+          "window_hours",
+          "calls",
+          "failed_calls",
+          "attempts",
+          "failed_attempts",
+          "retries",
+          "repairs",
+          "attempts_with_usage",
+          "output_tokens",
+          "attempts_per_second",
+          "output_tokens_per_second",
+          "p95_latency_ms",
+          "p95_slot_wait_ms",
+          "recent"
+        ],
+        "title": "LLMReport",
         "type": "object"
       },
       "MonitoringOverview": {
@@ -3133,6 +3412,56 @@
         "summary": "Health",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/monitoring/llm": {
+      "get": {
+        "description": "Model calls and the requests behind them over the last day.",
+        "operationId": "llm_report_api_monitoring_llm_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "ews_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ews Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LLMReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Llm Report",
+        "tags": [
+          "monitoring"
         ]
       }
     },

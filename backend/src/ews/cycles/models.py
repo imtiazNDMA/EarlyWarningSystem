@@ -70,6 +70,7 @@ class LLMCallRecord(Base):
     """
 
     __tablename__ = "llm_calls"
+    __table_args__ = (Index("ix_llm_calls_at", "at"),)
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
@@ -87,6 +88,24 @@ class LLMCallRecord(Base):
     requests: Mapped[int] = mapped_column(Integer)
     # See ews.llm.gateway.CallOutcome
     outcome: Mapped[str] = mapped_column(String(20))
+    slot_wait_ms: Mapped[int | None] = mapped_column(Integer)
+
+
+class LLMAttemptRecord(Base):
+    """One request sent for a model call; see ews.llm.gateway.LLMAttempt."""
+
+    __tablename__ = "llm_attempts"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    call_id: Mapped[int] = mapped_column(
+        ForeignKey("llm_calls.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20))
+    outcome: Mapped[str] = mapped_column(String(20))
+    status_code: Mapped[int | None] = mapped_column(Integer)
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    prompt_tokens: Mapped[int | None] = mapped_column(Integer)
+    completion_tokens: Mapped[int | None] = mapped_column(Integer)
 
 
 class HazardSignal(Base):
