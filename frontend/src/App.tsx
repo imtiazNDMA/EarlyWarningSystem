@@ -151,7 +151,7 @@ function MapPage() {
         />
       )}
 
-      <div className="pointer-events-none absolute top-3 bottom-16 left-0 z-10 flex w-full max-w-[25.5rem] flex-col gap-4 md:bottom-9">
+      <div className="pointer-events-none absolute top-3 bottom-16 left-0 z-20 flex w-full max-w-[25.5rem] flex-col gap-4 md:bottom-9 md:z-10">
         <header className={`plate pointer-events-auto ml-3 min-h-0 overflow-y-auto overscroll-contain ${sidebarOpen ? 'mr-3' : 'w-12 self-start p-0'}`}>
           <div className="flex items-start justify-between gap-2">
             <div className={sidebarOpen ? 'min-w-0' : 'sr-only'}>
