@@ -22,10 +22,10 @@ export function DistrictPicker({ districts, selectedFeatureId, onSelect }: Props
   const selected = districts.find((d) => d.feature_id === selectedFeatureId)
 
   return (
-    <label className="mt-3 block">
-      <span className="type-label text-ink/60">Find a district</span>
+    <label className="block">
+      <span className="sr-only">Find a district</span>
       <select
-        className="mt-1 block min-h-11 w-full min-w-0 truncate rounded-sm border border-line/50 bg-white px-3 py-2 text-base text-ink"
+        className="block min-h-11 w-full min-w-0 truncate rounded-sm border border-line/50 bg-white px-3 py-2 text-sm text-ink"
         value={selected?.id ?? ''}
         onChange={(event) => {
           const district = districts.find((d) => d.id === event.target.value)
@@ -33,7 +33,7 @@ export function DistrictPicker({ districts, selectedFeatureId, onSelect }: Props
         }}
       >
         <option value="" disabled>
-          Choose from {districts.length} districts
+          Find a district
         </option>
         {byProvince.map(([province, provinceDistricts]) => (
           <optgroup key={province} label={province}>
