@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useId, useMemo, useState } from 'react'
 
 import type { Alert, District } from './api/client'
 import { AirQualityLegend } from './features/air-quality/AirQualityLegend'
@@ -63,6 +63,9 @@ function MapPage() {
   // Fixed at load; a page left open past midnight keeps yesterday's strip
   const [days] = useState(() => forecastDays(new Date(), FORECAST_DAYS))
   const [day, setDay] = useState(days[0])
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [sidebarFooter, setSidebarFooter] = useState<'key' | 'account' | null>(null)
+  const sidebarId = useId()
 
   const [selectedFeatureId, setSelectedFeatureId] = useState<string | null>(null)
   const [mapLayer, setMapLayer] = useState<'alerts' | 'pm2_5'>('alerts')
@@ -148,79 +151,86 @@ function MapPage() {
         />
       )}
 
-      <div className="pointer-events-none absolute top-3 bottom-16 left-0 z-10 flex w-full max-w-[32rem] flex-col gap-4 md:bottom-9">
-        <header className="plate pointer-events-auto mx-4 min-h-0 overflow-y-auto overscroll-contain">
-          <p className="type-label text-signal">Pakistan</p>
-          <h1 className="type-display mt-2 text-3xl leading-tight text-ink">
-            Early Warning System
-          </h1>
-          <div
-            className="mt-5 grid grid-cols-2 gap-2 rounded-sm border border-line/40 p-1.5"
-            role="group"
-            aria-label="Map layer"
-          >
-            {(['alerts', 'pm2_5'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={mapLayer === value}
-                onClick={() => setMapLayer(value)}
-                className={`min-h-12 min-w-0 rounded-[3px] px-3 py-2 text-base leading-tight font-semibold [overflow-wrap:anywhere] ${mapLayer === value ? 'bg-ink text-panel' : 'text-ink hover:bg-wash'}`}
-              >
-                {value === 'alerts' ? 'Weather alerts' : 'Air quality'}
-              </button>
-            ))}
-          </div>
-          {mapLayer === 'alerts' && (
-            <div className="mt-4">
-              <DayStrip days={days} selected={day} onSelect={setDay} />
+      <div className="pointer-events-none absolute top-3 bottom-16 left-0 z-20 flex w-full max-w-[25.5rem] flex-col gap-4 md:bottom-9 md:z-10">
+        <header className={`plate pointer-events-auto ml-3 min-h-0 overflow-y-auto overscroll-contain ${sidebarOpen ? 'mr-3' : 'w-12 self-start p-0'}`}>
+          <div className="flex items-start justify-between gap-2">
+            <div className={sidebarOpen ? 'min-w-0' : 'sr-only'}>
+              <p className="type-label text-signal">Pakistan</p>
+              <h1 className="type-display mt-1 text-3xl leading-tight text-ink">Early Warning System</h1>
             </div>
-          )}
-          {districts.data && (
-            <div className="mt-4">
+            <button
+              type="button"
+              aria-expanded={sidebarOpen}
+              aria-controls={sidebarId}
+              aria-label={`${sidebarOpen ? 'Collapse' : 'Expand'} Early Warning System`}
+              onClick={() => setSidebarOpen((open) => !open)}
+              className={`flex min-h-11 shrink-0 items-center justify-center rounded-sm hover:bg-wash ${sidebarOpen ? '-mt-1 -mr-1 w-11' : 'w-full flex-col gap-2 py-3 focus-visible:outline-offset-[-3px]'}`}
+            >
+              <svg viewBox="0 0 16 16" className={`size-4 ${sidebarOpen ? '' : 'rotate-180'}`} aria-hidden="true">
+                <path d="m10 4-4 4 4 4" fill="none" stroke="currentColor" strokeWidth="1.75" />
+              </svg>
+              {!sidebarOpen && (
+                <span aria-hidden="true" className="text-xs font-bold [writing-mode:vertical-rl]">Early Warning System</span>
+              )}
+            </button>
+          </div>
+          <div id={sidebarId} hidden={!sidebarOpen} className="mt-4 border-t border-line/30 pt-3">
+            {districts.data && (
               <DistrictPicker
                 districts={districts.data}
                 selectedFeatureId={selectedFeatureId}
                 onSelect={selectFromList}
               />
+            )}
+            {districts.isError && (
+              <p className="text-sm text-ink/70">The district list could not be loaded. You can still select districts on the map.</p>
+            )}
+            <div className="mt-2 grid grid-cols-2 border-b border-line/30" role="group" aria-label="Map layer">
+              {(['alerts', 'pm2_5'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={mapLayer === value}
+                  onClick={() => setMapLayer(value)}
+                  className={`min-h-11 border-b-2 px-2 text-sm font-semibold hover:bg-wash ${mapLayer === value ? 'border-signal text-signal' : 'border-transparent text-ink'}`}
+                >
+                  {value === 'alerts' ? 'Weather alerts' : 'Air quality'}
+                </button>
+              ))}
             </div>
-          )}
-          {mapLayer === 'alerts' && activeAlerts.data && (
-            <div className="mt-4">
-              <AlertLegend alertCount={alertCount(weather)} districtCount={weather.size} />
-            </div>
-          )}
-          {mapLayer === 'pm2_5' && (
-            <div className="mt-4">
-              <AirQualityLegend alertCount={alertCount(air)} districtCount={air.size} />
-            </div>
-          )}
-          {mapLayer === 'pm2_5' && airQuality.isError && (
-            <div className="mt-4 border-t border-line/30 pt-3" role="alert">
-              <p className="text-sm text-ink/70">Air-quality data could not be loaded.</p>
-              <button
-                type="button"
-                onClick={() => airQuality.refetch()}
-                className="mt-2 rounded-sm bg-signal px-3 py-1.5 text-xs font-semibold text-white hover:bg-ink"
-              >
-                Load air quality again
+            {mapLayer === 'alerts' && <DayStrip days={days} selected={day} onSelect={setDay} />}
+            {mapLayer === 'pm2_5' && airQuality.isError && (
+              <div className="mt-4" role="alert">
+                <p className="text-sm text-ink/70">Air-quality data could not be loaded.</p>
+                <button type="button" onClick={() => airQuality.refetch()} className="mt-2 rounded-sm bg-signal px-3 py-1.5 text-xs font-semibold text-white hover:bg-ink">
+                  Load air quality again
+                </button>
+              </div>
+            )}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 border-t border-line/30 pt-1 text-xs font-semibold [&>button]:min-h-11 [&>button]:rounded-sm [&>button]:px-1 [&>button:hover]:bg-wash">
+              {(mapLayer === 'pm2_5' || activeAlerts.data) && (
+                <button type="button" aria-expanded={sidebarFooter === 'key'} aria-controls={`${sidebarId}-key`} onClick={() => setSidebarFooter((open) => open === 'key' ? null : 'key')}>
+                  Map key
+                </button>
+              )}
+              <button type="button" aria-pressed={runsOpen} onClick={() => setRunsOpen((open) => !open)}>
+                Monitoring runs
+              </button>
+              <button type="button" aria-expanded={sidebarFooter === 'account'} aria-controls={`${sidebarId}-account`} onClick={() => setSidebarFooter((open) => open === 'account' ? null : 'account')}>
+                Account
               </button>
             </div>
-          )}
-          <button
-            type="button"
-            aria-pressed={runsOpen}
-            onClick={() => setRunsOpen((open) => !open)}
-            className="mt-4 min-h-12 w-full rounded-sm border border-line/40 px-4 py-2.5 text-base font-semibold text-ink hover:bg-wash"
-          >
-            Monitoring runs
-          </button>
-          <AccountMenu />
-          {districts.isError && (
-            <p className="mt-4 text-sm text-ink/70">
-              The district list could not be loaded. You can still select districts on the map.
-            </p>
-          )}
+            <div id={`${sidebarId}-key`} hidden={sidebarFooter !== 'key'}>
+              {mapLayer === 'alerts' ? (
+                activeAlerts.data && <AlertLegend alertCount={alertCount(weather)} districtCount={weather.size} />
+              ) : (
+                <AirQualityLegend alertCount={alertCount(air)} districtCount={air.size} />
+              )}
+            </div>
+            <div id={`${sidebarId}-account`} hidden={sidebarFooter !== 'account'}>
+              <AccountMenu />
+            </div>
+          </div>
         </header>
 
         {alertHistory.data && districts.data && (
