@@ -122,10 +122,12 @@ class AlertDetail(AlertOut):
 async def alerts(
     session: SessionDep,
     status: Annotated[AlertStatus | None, Query()] = None,
-    province: Annotated[str | None, Query(description="Case-insensitive")] = None,
-    hazard: Annotated[str | None, Query()] = None,
+    province: Annotated[
+        str | None, Query(description="Case-insensitive", max_length=64)
+    ] = None,
+    hazard: Annotated[str | None, Query(max_length=64)] = None,
     severity: Annotated[Level | None, Query()] = None,
-    district_id: Annotated[str | None, Query()] = None,
+    district_id: Annotated[str | None, Query(max_length=64)] = None,
     issued_since: Annotated[dt.datetime | None, Query()] = None,
     issued_until: Annotated[dt.datetime | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,

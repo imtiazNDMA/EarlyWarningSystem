@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     )
 
     environment: Literal["development", "test", "production"] = "development"
+    # Origins other than the site itself that may call the API from a browser.
+    # Empty means same-origin only, which is what the nginx and Vite proxies need.
+    cors_allowed_origins: list[str] = []
+    # Request bodies larger than this are refused before they are read
+    max_request_bytes: int = Field(default=65_536, ge=1)
     database_url: str = "postgresql+asyncpg://ews:ews@localhost:5434/ews"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     health_check_timeout_seconds: float = 3.0
@@ -80,6 +85,16 @@ class Settings(BaseSettings):
     analyst_time_budget_seconds: float = Field(default=120.0, gt=0)
     # Times the drafter may rewrite an alert that failed verification
     drafter_max_revisions: int = Field(default=2, ge=0)
+
+    @field_validator("cors_allowed_origins")
+    @classmethod
+    def origins_are_explicit(cls, origins: list[str]) -> list[str]:
+        if any(
+            o.strip() == "*" or not o.startswith(("http://", "https://"))
+            for o in origins
+        ):
+            raise ValueError("CORS origins must be explicit http(s) origins, never *")
+        return origins
 
     @model_validator(mode="after")
     def groq_needs_a_key(self) -> Self:

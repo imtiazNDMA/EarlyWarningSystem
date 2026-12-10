@@ -38,7 +38,8 @@ class DistrictOut(BaseModel):
 async def list_districts(
     session: SessionDep,
     province: Annotated[
-        str | None, Query(description="Province name, case-insensitive")
+        str | None,
+        Query(description="Province name, case-insensitive", max_length=64),
     ] = None,
 ) -> list[DistrictOut]:
     """List districts, optionally limited to one province."""
