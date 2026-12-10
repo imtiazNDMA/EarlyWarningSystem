@@ -87,6 +87,23 @@ answer is not hidden by being correct. It names the provider, model and prompt
 version, and, like the other analyst evals, is run by hand against a model;
 `tests/test_tool_use_eval.py` checks the scoring with a scripted one.
 
+## Analyst consistency eval
+
+The analyst samples at a non-zero temperature, so the same evidence can give
+different decisions. This replays every scenario `--repeats` times (default 5):
+
+```bash
+cd backend
+uv run python -m ews.evals.consistency --output evals/reports/consistency-<model>-<date>.json
+```
+
+For each signal it measures the share of runs that agree with the most common
+answer, on whether the signal stands (**decision agreement**) and on the severity
+that would stand (**severity agreement**). The report gives both per scenario and
+overall, and lists by name the scenarios below `--min-agreement` (default 0.8) on
+either, least steady first. It costs `repeats` times the analyst eval, so run it
+by hand. `tests/test_consistency_eval.py` checks the scoring with a scripted model.
+
 ## Analyst calibration eval
 
 `HazardAssessment.certainty` (`likely` or `possible`) is only worth showing
