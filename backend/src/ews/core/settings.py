@@ -1,6 +1,7 @@
 """Typed application settings, read from EWS_* environment variables."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import Field, SecretStr, model_validator
@@ -43,6 +44,9 @@ class Settings(BaseSettings):
     forecast_max_age_seconds: int = 3 * 60 * 60
     # Districts per request when fetching forecasts for all of them
     forecast_batch_size: int = 50
+    # The pilot reads a report published by the separate GRIB decoder.
+    ecmwf_islamabad_report: Path | None = None
+    ecmwf_meteogram_directory: Path | None = None
     # How often an open event stream looks for new events of an active run
     run_events_poll_seconds: float = 0.5
     # An event stream is closed after this long, however the run is doing

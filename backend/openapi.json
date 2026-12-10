@@ -1892,6 +1892,80 @@
         "title": "LLMReport",
         "type": "object"
       },
+      "Meteogram": {
+        "properties": {
+          "cadence_hours": {
+            "enum": [
+              3,
+              6
+            ],
+            "title": "Cadence Hours",
+            "type": "integer"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DailyForecast"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "district_id": {
+            "title": "District Id",
+            "type": "string"
+          },
+          "fetched_at": {
+            "format": "date-time",
+            "title": "Fetched At",
+            "type": "string"
+          },
+          "gridpoint": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Gridpoint",
+            "type": "array"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/HourlyForecast"
+            },
+            "title": "Hours",
+            "type": "array"
+          },
+          "initialization": {
+            "format": "date-time",
+            "title": "Initialization",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "ifs",
+              "aifs-single"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "district_id",
+          "source",
+          "initialization",
+          "fetched_at",
+          "gridpoint",
+          "cadence_hours",
+          "days",
+          "hours"
+        ],
+        "title": "Meteogram",
+        "type": "object"
+      },
       "MonitoringOverview": {
         "properties": {
           "api": {
@@ -2000,6 +2074,137 @@
           "summary"
         ],
         "title": "Panel",
+        "type": "object"
+      },
+      "PointRainfall": {
+        "properties": {
+          "distance_km": {
+            "minimum": 0.0,
+            "title": "Distance Km",
+            "type": "number"
+          },
+          "gridpoint": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Gridpoint",
+            "type": "array"
+          },
+          "initialization_utc": {
+            "format": "date-time",
+            "title": "Initialization Utc",
+            "type": "string"
+          },
+          "model": {
+            "enum": [
+              "ifs",
+              "aifs-single"
+            ],
+            "title": "Model",
+            "type": "string"
+          },
+          "native_units": {
+            "enum": [
+              "m",
+              "kg m**-2"
+            ],
+            "title": "Native Units",
+            "type": "string"
+          },
+          "precipitation_mm": {
+            "minimum": 0.0,
+            "title": "Precipitation Mm",
+            "type": "number"
+          },
+          "sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "valid_end_utc": {
+            "format": "date-time",
+            "title": "Valid End Utc",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "initialization_utc",
+          "valid_end_utc",
+          "native_units",
+          "gridpoint",
+          "distance_km",
+          "precipitation_mm",
+          "sha256"
+        ],
+        "title": "PointRainfall",
+        "type": "object"
+      },
+      "RainfallComparison": {
+        "properties": {
+          "attribution": {
+            "title": "Attribution",
+            "type": "string"
+          },
+          "district": {
+            "const": "Islamabad",
+            "title": "District",
+            "type": "string"
+          },
+          "forecasts": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "$ref": "#/components/schemas/PointRainfall"
+              },
+              {
+                "$ref": "#/components/schemas/PointRainfall"
+              }
+            ],
+            "title": "Forecasts",
+            "type": "array"
+          },
+          "license": {
+            "const": "https://creativecommons.org/licenses/by/4.0/",
+            "title": "License",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "requested_point": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Requested Point",
+            "type": "array"
+          }
+        },
+        "required": [
+          "district",
+          "requested_point",
+          "method",
+          "attribution",
+          "license",
+          "forecasts"
+        ],
+        "title": "RainfallComparison",
         "type": "object"
       },
       "ReviewOut": {
@@ -3239,6 +3444,36 @@
         ]
       }
     },
+    "/api/districts/islamabad/forecast/ecmwf": {
+      "get": {
+        "description": "Return the stored pilot comparison, or null if no valid pair is published.",
+        "operationId": "islamabad_ecmwf_api_districts_islamabad_forecast_ecmwf_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RainfallComparison"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Islamabad Ecmwf Api Districts Islamabad Forecast Ecmwf Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Islamabad Ecmwf",
+        "tags": [
+          "districts"
+        ]
+      }
+    },
     "/api/districts/{district_id}/air-quality": {
       "get": {
         "description": "Latest PM2.5 forecast for one district.",
@@ -3378,6 +3613,70 @@
           }
         },
         "summary": "District Hourly Forecast",
+        "tags": [
+          "forecasts"
+        ]
+      }
+    },
+    "/api/districts/{district_id}/forecast/meteogram/{model}": {
+      "get": {
+        "description": "Return the stored ECMWF point forecast at its native time steps.",
+        "operationId": "district_meteogram_api_districts__district_id__forecast_meteogram__model__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "district_id",
+            "required": true,
+            "schema": {
+              "title": "District Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "model",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ifs",
+                "aifs-single"
+              ],
+              "title": "Model",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Meteogram"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response District Meteogram Api Districts  District Id  Forecast Meteogram  Model  Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "District Meteogram",
         "tags": [
           "forecasts"
         ]

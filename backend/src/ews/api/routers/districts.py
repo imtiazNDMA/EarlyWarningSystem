@@ -2,15 +2,22 @@
 
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 
 from ews.api.dependencies import SessionDep
 from ews.districts.models import District
 from ews.districts.registry import packaged_boundaries
+from ews.forecasts.ecmwf import RainfallComparison, read_comparison
 
 router = APIRouter(prefix="/districts", tags=["districts"])
+
+
+@router.get("/islamabad/forecast/ecmwf")
+def islamabad_ecmwf(request: Request) -> RainfallComparison | None:
+    """Return the stored pilot comparison, or null if no valid pair is published."""
+    return read_comparison(request.app.state.settings.ecmwf_islamabad_report)
 
 
 class DistrictOut(BaseModel):

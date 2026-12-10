@@ -168,6 +168,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/districts/islamabad/forecast/ecmwf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Islamabad Ecmwf
+         * @description Return the stored pilot comparison, or null if no valid pair is published.
+         */
+        get: operations["islamabad_ecmwf_api_districts_islamabad_forecast_ecmwf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/districts/{district_id}/air-quality": {
         parameters: {
             query?: never;
@@ -220,6 +240,26 @@ export interface paths {
          * @description Latest hourly forecast for a district, fetched when someone asks for it.
          */
         get: operations["district_hourly_forecast_api_districts__district_id__forecast_hourly_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/districts/{district_id}/forecast/meteogram/{model}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * District Meteogram
+         * @description Return the stored ECMWF point forecast at its native time steps.
+         */
+        get: operations["district_meteogram_api_districts__district_id__forecast_meteogram__model__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1206,6 +1246,40 @@ export interface components {
             /** Window Hours */
             window_hours: number;
         };
+        /** Meteogram */
+        Meteogram: {
+            /**
+             * Cadence Hours
+             * @enum {integer}
+             */
+            cadence_hours: 3 | 6;
+            /** Days */
+            days: components["schemas"]["DailyForecast"][];
+            /** District Id */
+            district_id: string;
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+            /** Gridpoint */
+            gridpoint: [
+                number,
+                number
+            ];
+            /** Hours */
+            hours: components["schemas"]["HourlyForecast"][];
+            /**
+             * Initialization
+             * Format: date-time
+             */
+            initialization: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "ifs" | "aifs-single";
+        };
         /** MonitoringOverview */
         MonitoringOverview: {
             api: components["schemas"]["Panel"];
@@ -1248,6 +1322,67 @@ export interface components {
             status: "ok" | "failing" | "stale" | "no_samples" | "unavailable";
             /** Summary */
             summary: string;
+        };
+        /** PointRainfall */
+        PointRainfall: {
+            /** Distance Km */
+            distance_km: number;
+            /** Gridpoint */
+            gridpoint: [
+                number,
+                number
+            ];
+            /**
+             * Initialization Utc
+             * Format: date-time
+             */
+            initialization_utc: string;
+            /**
+             * Model
+             * @enum {string}
+             */
+            model: "ifs" | "aifs-single";
+            /**
+             * Native Units
+             * @enum {string}
+             */
+            native_units: "m" | "kg m**-2";
+            /** Precipitation Mm */
+            precipitation_mm: number;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Valid End Utc
+             * Format: date-time
+             */
+            valid_end_utc: string;
+        };
+        /** RainfallComparison */
+        RainfallComparison: {
+            /** Attribution */
+            attribution: string;
+            /**
+             * District
+             * @constant
+             */
+            district: "Islamabad";
+            /** Forecasts */
+            forecasts: [
+                components["schemas"]["PointRainfall"],
+                components["schemas"]["PointRainfall"]
+            ];
+            /**
+             * License
+             * @constant
+             */
+            license: "https://creativecommons.org/licenses/by/4.0/";
+            /** Method */
+            method: string;
+            /** Requested Point */
+            requested_point: [
+                number,
+                number
+            ];
         };
         /**
          * ReviewOut
@@ -1804,6 +1939,26 @@ export interface operations {
             };
         };
     };
+    islamabad_ecmwf_api_districts_islamabad_forecast_ecmwf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RainfallComparison"] | null;
+                };
+            };
+        };
+    };
     district_air_quality_api_districts__district_id__air_quality_get: {
         parameters: {
             query?: never;
@@ -1929,6 +2084,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    district_meteogram_api_districts__district_id__forecast_meteogram__model__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                district_id: string;
+                model: "ifs" | "aifs-single";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meteogram"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
