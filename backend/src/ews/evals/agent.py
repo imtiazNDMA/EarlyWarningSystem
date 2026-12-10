@@ -140,6 +140,10 @@ class Judgement:
     outcome: str
     # None when the analysis failed, so the rule-based alert stands
     assessment: HazardAssessment | None
+    # Each tool the model called, in order, and whether the call was valid
+    tools: tuple[tuple[str, bool], ...] = ()
+    # Model turns the analysis took
+    turns: int = 0
 
     @property
     def key(self) -> Key:
@@ -203,6 +207,7 @@ async def replay(
         for screened in screenings:
             for signal in screened.signals:
                 calls_before = len(recorder.calls)
+                events_before = len(recorder.events)
                 analysis: Analysis = await analyse(
                     gateway,
                     Toolbox(session, districts, screenings, screened.district_id),
@@ -224,6 +229,12 @@ async def replay(
                         screened,
                         analysis.outcome,
                         analysis.assessment,
+                        tuple(
+                            (payload["tool"], payload["ok"])
+                            for kind, payload in recorder.events[events_before:]
+                            if kind == "tool_result"
+                        ),
+                        len(analysis.calls),
                     )
                 )
     return Replay(scenario_set, evaluate(path), judgements, recorder, latencies)

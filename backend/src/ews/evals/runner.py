@@ -39,6 +39,8 @@ class ExpectedOutcome(BaseModel):
 
     hazard: str
     severity: Level
+    # Tools a sound investigation of this hazard calls before deciding
+    required_tools: list[str] = []
     # Recorded Urdu of the rule-based alert for this outcome, to be scored
     urdu: AlertDraft | None = None
 
