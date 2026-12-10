@@ -42,3 +42,45 @@ share that states the same dates and numbers and names the same hazard and sever
 Rule-based wording has no Urdu of its own, so a scenario set with no recorded Urdu
 reports zero texts checked and both figures as null. These checks do not replace a
 native speaker's read.
+
+## Live Qwen smoke check
+
+With `qwen/qwen3.8-27b` loaded in LM Studio on `127.0.0.1:1234`, point
+`EWS_TEST_ADMIN_DATABASE_URL` at a disposable local PostgreSQL instance
+with permission to create and drop databases, then run from `backend/`:
+
+```bash
+uv run python -m evals.live_qwen
+```
+
+The script creates and drops a fresh database per run. It uses fixed weather and
+air quality fixtures and an in-process API to check analyst tools, English and Urdu
+verification, review approval, and inference monitoring. The unavailable-provider
+control uses an unused loopback port with no backup provider, so it checks the
+rules-only fallback. This is a workflow check, not a model quality benchmark.
+
+In the first live run, Qwen executed four analyst tools and downgraded the rules'
+severe Lahore rain signal to moderate. English passed verification on the first
+attempt; Urdu passed after a severity wording correction. Both texts retained the
+120 mm and 60 mm amounts and their dates, but the final Urdu wording did not
+explicitly convey **heavy** rain. Monitoring recorded five calls and five HTTP
+attempts. A second live run kept the severe classification and both drafts passed
+on the first attempt, with four calls and four HTTP attempts. The unavailable-provider
+control produced an English-only rules draft. In every run, the alert appeared in
+the isolated public API only after approval.
+
+To score repeated outputs for this fixture, run:
+
+```bash
+uv run python -m evals.live_qwen --quality-runs 3
+```
+
+The JSON summary records whether severity is stable across fresh runs, whether
+every result agrees with the fixture's severe classification, and whether each
+Urdu headline or body explicitly names heavy rain. A failed quality check exits
+with status 1. The Urdu check uses a short list of phrases for this fixture and
+does not replace native-speaker review.
+
+In a three-run check, Qwen consistently returned moderate instead of severe.
+All three Urdu drafts passed the workflow verifier but only named rain, so
+all three failed the explicit heavy-rain check.
