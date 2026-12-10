@@ -43,6 +43,30 @@ Rule-based wording has no Urdu of its own, so a scenario set with no recorded Ur
 reports zero texts checked and both figures as null. These checks do not replace a
 native speaker's read.
 
+## Analyst eval
+
+The rules baseline above says what screening alone produces. To see what the analyst
+adds, replay the same scenarios through the real analyst and the configured provider
+(`EWS_LLM_PROVIDER`, `EWS_LLM_*`):
+
+```bash
+uv run python -m ews.evals.agent --output evals/reports/analyst-<model>-<date>.json
+```
+
+It needs no database. Every signal the rules raise is judged with the cycle's tool loop,
+step limit and time budget; scenarios have no alert history, so `get_alert_history`
+is always empty. When the model fails to produce an assessment, the rule-based alert
+stands, as in a cycle. Scoring uses the alerts that would stand: the same hazard
+precision, recall and severity accuracy as the baseline, plus `decisions` (confirm,
+downgrade, dismiss) and `changed_from_baseline`. The report also gives the share of
+model calls with valid output, tool-call validity, calls per signal and latency, and
+names the provider and model that served the calls with the prompt version and the
+hashes of the scenarios and rules.
+
+The model is what is measured, so this is run by hand and is not part of CI;
+`tests/test_agent_eval.py` checks the scoring with a scripted model. It covers
+analyst decisions only: drafting and Urdu are still scored on the rules baseline.
+
 ## Live Qwen smoke check
 
 With `qwen/qwen3.8-27b` loaded in LM Studio on `127.0.0.1:1234`, point
