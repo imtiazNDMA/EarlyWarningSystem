@@ -1,12 +1,14 @@
 """District forecast endpoint."""
 
 import datetime as dt
+import logging
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from ews.api.dependencies import ForecastClientDep, SessionDep, SettingsDep
 from ews.districts.models import District
+from ews.forecasts.meteogram import Meteogram, Model
 from ews.forecasts.service import current_forecast_snapshot, current_hourly_snapshot
 from ews.sources.errors import SourceError
 from ews.sources.open_meteo import (
@@ -17,6 +19,32 @@ from ews.sources.open_meteo import (
 )
 
 router = APIRouter(prefix="/districts", tags=["forecasts"])
+log = logging.getLogger(__name__)
+
+
+@router.get("/{district_id}/forecast/meteogram/{model}")
+def district_meteogram(
+    district_id: str, model: Model, settings: SettingsDep
+) -> Meteogram | None:
+    """Return the stored ECMWF point forecast at its native time steps."""
+    root = settings.ecmwf_meteogram_directory
+    if (
+        root is None
+        or not district_id.isascii()
+        or not district_id.replace("-", "").isalnum()
+    ):
+        return None
+    path = root / model / f"{district_id}.json"
+    try:
+        report = Meteogram.model_validate_json(path.read_bytes())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValidationError):
+        log.warning("Could not load %s meteogram for %s", model, district_id)
+        return None
+    return (
+        report if report.district_id == district_id and report.source == model else None
+    )
 
 
 class ForecastOut(BaseModel):
