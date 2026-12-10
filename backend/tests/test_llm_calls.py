@@ -64,7 +64,7 @@ class TestStoredCalls:
             "lm_studio",
             "qwen-test",
         )
-        assert first.prompt_version == "analyst-v2"
+        assert first.prompt_version == "analyst-v3"
         assert (first.prompt_tokens, first.completion_tokens, first.requests) == (
             100,
             20,
