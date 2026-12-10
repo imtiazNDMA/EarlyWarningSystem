@@ -185,6 +185,18 @@ class TestStructuredOutput:
         assert repair[-1]["role"] == "user"
         assert "confidence" in repair[-1]["content"]
 
+    async def test_qwen_disables_reasoning_even_on_format_fallback(self) -> None:
+        unsupported = httpx.Response(400, json={"error": {"message": "unsupported"}})
+        provider = Provider(unsupported, completion(GOOD))
+        gateway = gateway_for(provider, llm_model="qwen/qwen3.8-27b")
+
+        result = await gateway.complete(ASK, Assessment, prompt_version="v1")
+
+        assert result.output.severity == "severe"
+        assert len(provider.requests) == 2
+        assert provider.body(0)["reasoning_effort"] == "none"
+        assert provider.body(1)["reasoning_effort"] == "none"
+
     async def test_output_still_invalid_after_the_repair_raises(self) -> None:
         provider = Provider(completion("not json at all"))
         gateway = gateway_for(provider)
@@ -619,7 +631,7 @@ class TestToolCalls:
 
     async def test_sends_the_tools_without_a_response_format(self) -> None:
         provider = Provider(self.turn(self.wants("get_forecast", '{"days": 3}')))
-        gateway = gateway_for(provider)
+        gateway = gateway_for(provider, llm_model="qwen/qwen3.8-27b")
 
         await gateway.call_tools(ASK, self.TOOLS, prompt_version="v1")
 
@@ -627,6 +639,7 @@ class TestToolCalls:
         assert body["tools"] == list(self.TOOLS)
         assert body["messages"] == ASK
         assert "response_format" not in body
+        assert "reasoning_effort" not in body
 
     async def test_returns_the_tool_calls_with_parsed_arguments(self) -> None:
         provider = Provider(self.turn(self.wants("get_forecast", '{"days": 3}')))
