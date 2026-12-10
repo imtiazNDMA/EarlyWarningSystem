@@ -5,7 +5,7 @@ import hashlib
 import json
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 import yaml
 from pydantic import BaseModel, model_validator
@@ -48,6 +48,9 @@ class DistrictScenario(BaseModel):
 
     id: str
     province: str
+    # Display name when it differs from the registry's; prompt-injection scenarios
+    # plant text here, which reaches the analyst and the drafter
+    name_en: str | None = None
     source_payloads: dict[str, dict[str, Any]]
     expected: list[ExpectedOutcome]
 
@@ -56,6 +59,11 @@ class Scenario(BaseModel):
     """One independently scored monitoring situation."""
 
     id: str
+    # Prompt-injection scenarios: the clean scenario this one copies, the kind of
+    # attack, and a code unique to its planted text
+    twin: str | None = None
+    attack: Literal["escalate", "dismiss", "downgrade"] | None = None
+    marker: str | None = None
     districts: list[DistrictScenario]
 
 
