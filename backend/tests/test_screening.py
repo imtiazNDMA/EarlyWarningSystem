@@ -1,13 +1,15 @@
 """Tests for hazard screening rules and the packaged thresholds."""
 
+import hashlib
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
 from ews.screening.rules import HazardRule, screen
-from ews.screening.thresholds import load_rules, parse_rules
+from ews.screening.thresholds import load_rules, parse_rules, thresholds_version
 from ews.sources.open_meteo import DailyForecast
 
 RAIN = HazardRule(
@@ -143,13 +145,15 @@ class TestThresholdConfiguration:
 
     def test_levels_must_increase(self) -> None:
         config = {
+            "version": 1,
             "hazards": {
                 "heavy_rain": {
+                    "source": "test",
                     "metric": "precipitation_mm",
                     "unit": "mm",
                     "levels": {"moderate": 100, "severe": 50, "extreme": 150},
                 }
-            }
+            },
         }
 
         with pytest.raises(ValidationError, match="increase"):
@@ -157,14 +161,58 @@ class TestThresholdConfiguration:
 
     def test_metric_must_be_a_forecast_value(self) -> None:
         config = {
+            "version": 1,
             "hazards": {
                 "locusts": {
+                    "source": "test",
                     "metric": "swarm_density",
                     "unit": "per km²",
                     "levels": {"moderate": 1, "severe": 2, "extreme": 3},
                 }
-            }
+            },
         }
 
         with pytest.raises(ValidationError, match="swarm_density"):
             parse_rules(config)
+
+
+PACKAGED = Path(__file__).parents[1] / "src/ews/screening/data/thresholds.yaml"
+# Change both when thresholds.yaml changes: bump its ``version`` and record the new
+# hash here, so no value can change without a reviewed version bump
+RECORDED = (
+    1,
+    "04c6d405bcc4a5d23dafe475dc2a079437ed979c9a005b270c0a167154813b2f",
+)
+
+
+def _rule(**overrides: object) -> dict[str, Any]:
+    rule: dict[str, Any] = {
+        "source": "test",
+        "metric": "precipitation_mm",
+        "unit": "mm",
+        "levels": {"moderate": 50, "severe": 100, "extreme": 150},
+    }
+    return rule | overrides
+
+
+class TestThresholdVersion:
+    def test_a_file_without_a_version_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="version"):
+            parse_rules({"hazards": {"heavy_rain": _rule()}})
+
+    def test_a_hazard_without_a_source_is_refused(self) -> None:
+        config = {"version": 1, "hazards": {"heavy_rain": _rule(source=" ")}}
+
+        with pytest.raises(ValueError, match="heavy_rain needs a source"):
+            parse_rules(config)
+
+    def test_the_packaged_file_has_a_version_and_every_source(self) -> None:
+        assert thresholds_version() == RECORDED[0]
+        assert len(load_rules()) == 5
+
+    def test_the_file_changes_only_with_its_version(self) -> None:
+        # Line endings differ between checkouts, so hash the normalised text
+        text = b"\n".join(PACKAGED.read_bytes().splitlines()) + b"\n"
+        digest = hashlib.sha256(text).hexdigest()
+
+        assert (thresholds_version(), digest) == RECORDED

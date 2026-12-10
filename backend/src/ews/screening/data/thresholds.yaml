@@ -13,13 +13,21 @@
 #   levels     national thresholds
 #   provinces  optional: thresholds that replace the national ones in a province
 
+# version  whole number; raise it whenever any value below changes. A test records
+#          the file's hash beside it and fails if the file changes alone.
+# source   where a hazard's values come from. Required for every hazard.
+
+version: 1
+
 hazards:
   heavy_rain:
+    source: "Provisional development value, not an official criterion (issue #20)"
     metric: precipitation_mm
     unit: mm
     levels: { moderate: 50, severe: 100, extreme: 150 }
 
   heatwave:
+    source: "Provisional development value, not an official criterion (issue #20)"
     metric: temperature_max_c
     unit: "°C"
     levels: { moderate: 42, severe: 45, extreme: 48 }
@@ -29,16 +37,19 @@ hazards:
       Azad Kashmir: { moderate: 38, severe: 41, extreme: 44 }
 
   strong_wind:
+    source: "Provisional development value, not an official criterion (issue #20)"
     metric: wind_gusts_max_kmh
     unit: km/h
     levels: { moderate: 60, severe: 80, extreme: 100 }
 
   heavy_snow:
+    source: "Provisional development value, not an official criterion (issue #20)"
     metric: snowfall_cm
     unit: cm
     levels: { moderate: 10, severe: 30, extreme: 50 }
 
   poor_air_quality:
+    source: "Provisional development value, not an official criterion (issue #20)"
     metric: pm2_5_mean_ug_m3
     unit: "μg/m³"
     levels: { moderate: 55, severe: 150, extreme: 250 }

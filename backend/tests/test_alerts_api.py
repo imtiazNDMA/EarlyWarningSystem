@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.alerts.models import Alert
 from ews.alerts.service import Screened, apply_plan, plan_lifecycle
+from ews.screening.thresholds import thresholds_version
 from ews.sources.models import SourceSnapshot
 from tests.conftest import (
     ADMIN_TOKEN,
@@ -89,6 +90,7 @@ class TestAlertLifecycle:
         assert alert["ended_at"] is None
         assert alert["supersedes_id"] is None
         assert alert["generated_by"] == "rules"
+        assert alert["threshold_version"] == thresholds_version()
         assert alert["headline_en"] == "Severe heavy rain alert for Lahore"
         assert "peaks at 120 mm on 9 October" in alert["body_en"]
         assert alert["instructions_en"].startswith("Avoid low-lying areas")

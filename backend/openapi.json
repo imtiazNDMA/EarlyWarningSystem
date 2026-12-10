@@ -250,6 +250,17 @@
             ],
             "title": "Supersedes Id"
           },
+          "threshold_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold Version"
+          },
           "urgency": {
             "enum": [
               "immediate",
@@ -280,6 +291,7 @@
           "forecast_issued_at",
           "effective_at",
           "version",
+          "threshold_version",
           "headline_en",
           "body_en",
           "instructions_en",
@@ -499,6 +511,17 @@
             ],
             "title": "Supersedes Id"
           },
+          "threshold_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold Version"
+          },
           "urgency": {
             "enum": [
               "immediate",
@@ -529,6 +552,7 @@
           "forecast_issued_at",
           "effective_at",
           "version",
+          "threshold_version",
           "headline_en",
           "body_en",
           "instructions_en",
@@ -1416,6 +1440,17 @@
             ],
             "title": "Supersedes Id"
           },
+          "threshold_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold Version"
+          },
           "urgency": {
             "enum": [
               "immediate",
@@ -1446,6 +1481,7 @@
           "forecast_issued_at",
           "effective_at",
           "version",
+          "threshold_version",
           "headline_en",
           "body_en",
           "instructions_en",

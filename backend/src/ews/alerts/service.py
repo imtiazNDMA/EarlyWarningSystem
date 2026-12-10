@@ -23,6 +23,7 @@ from ews.alerts.text import AlertText, write_alert_text
 from ews.alerts.times import window
 from ews.districts.models import District
 from ews.screening.rules import DailyValue, Signal
+from ews.screening.thresholds import thresholds_version
 
 # A superseded alert is ended when a reviewer approves its replacement
 ENDED_STATUS = {
@@ -283,6 +284,7 @@ async def apply_plan(
                 expires_at=expires_at,
                 forecast_issued_at=screened.forecast_issued_at,
                 version=existing.version + 1 if existing else 1,
+                threshold_version=thresholds_version(),
                 headline_en=wording.text.headline,
                 body_en=wording.text.body,
                 instructions_en=wording.text.instructions,
