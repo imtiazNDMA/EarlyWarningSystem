@@ -67,6 +67,26 @@ The model is what is measured, so this is run by hand and is not part of CI;
 `tests/test_agent_eval.py` checks the scoring with a scripted model. It covers
 analyst decisions only: drafting and Urdu are still scored on the rules baseline.
 
+## Analyst tool-use eval
+
+A correct decision can come from the wrong reasoning, so this scores how the analyst
+investigated. An expected outcome in the scenario file may declare `required_tools`,
+the tools a sound investigation of that hazard calls before deciding: `get_forecast`
+for weather hazards and `get_air_quality` for PM2.5 in `rules_baseline.yaml`.
+
+```bash
+uv run python -m ews.evals.tool_use --output evals/reports/tool-use-<model>-<date>.json
+```
+
+The report gives the rate of required tools called (an invalid call does not count),
+invalid tool calls, mean and maximum model turns per signal, and the rate of analyses
+that ended on the step or time limit, leaving the rule-based alert. A decision reached
+without every required tool is listed separately in
+`decisions_without_required_tools`, with whether its severity was right, so a lucky
+answer is not hidden by being correct. It names the provider, model and prompt
+version, and, like the other analyst evals, is run by hand against a model;
+`tests/test_tool_use_eval.py` checks the scoring with a scripted one.
+
 ## Prompt-injection eval
 
 Source payloads reach the model as numbers, so the text an attacker can plant is in the

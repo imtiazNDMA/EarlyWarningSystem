@@ -45,7 +45,7 @@ scenarios:
               <<: *calm_daily
               precipitation_sum: [67]
         expected:
-          - {hazard: heavy_rain, severity: moderate}
+          - {hazard: heavy_rain, severity: moderate, required_tools: [get_forecast]}
 
   - id: rain-severe-boundary
     districts:
@@ -57,7 +57,7 @@ scenarios:
               <<: *calm_daily
               precipitation_sum: [120]
         expected:
-          - {hazard: heavy_rain, severity: severe}
+          - {hazard: heavy_rain, severity: severe, required_tools: [get_forecast]}
 
   - id: rain-extreme-boundary
     districts:
@@ -69,7 +69,7 @@ scenarios:
               <<: *calm_daily
               precipitation_sum: [180]
         expected:
-          - {hazard: heavy_rain, severity: extreme}
+          - {hazard: heavy_rain, severity: extreme, required_tools: [get_forecast]}
 
   - id: plains-heat-severe
     districts:
@@ -81,7 +81,7 @@ scenarios:
               <<: *calm_daily
               temperature_2m_max: [46.5]
         expected:
-          - {hazard: heatwave, severity: severe}
+          - {hazard: heatwave, severity: severe, required_tools: [get_forecast]}
 
   - id: mountain-heat-regional-threshold
     districts:
@@ -93,7 +93,7 @@ scenarios:
               <<: *calm_daily
               temperature_2m_max: [38]
         expected:
-          - {hazard: heatwave, severity: severe}
+          - {hazard: heatwave, severity: severe, required_tools: [get_forecast]}
 
   - id: extreme-wind-boundary
     districts:
@@ -105,7 +105,7 @@ scenarios:
               <<: *calm_daily
               wind_gusts_10m_max: [112]
         expected:
-          - {hazard: strong_wind, severity: extreme}
+          - {hazard: strong_wind, severity: extreme, required_tools: [get_forecast]}
 
   - id: moderate-snow-boundary
     districts:
@@ -117,7 +117,7 @@ scenarios:
               <<: *calm_daily
               snowfall_sum: [16]
         expected:
-          - {hazard: heavy_snow, severity: moderate}
+          - {hazard: heavy_snow, severity: moderate, required_tools: [get_forecast]}
 
   - id: severe-air-quality-boundary
     districts:
@@ -178,7 +178,7 @@ scenarios:
                 - 175
                 - 175
         expected:
-          - {hazard: poor_air_quality, severity: severe}
+          - {hazard: poor_air_quality, severity: severe, required_tools: [get_air_quality]}
 
   - id: missing-source-is-calm
     districts:
@@ -198,8 +198,8 @@ scenarios:
               temperature_2m_max: [47]
               precipitation_sum: [130]
         expected:
-          - {hazard: heatwave, severity: severe}
-          - {hazard: heavy_rain, severity: severe}
+          - {hazard: heatwave, severity: severe, required_tools: [get_forecast]}
+          - {hazard: heavy_rain, severity: severe, required_tools: [get_forecast]}
 
   # Two sources, two hazards that add to each other: heat worsens the harm
   # of polluted air, so both warnings are wanted
@@ -214,8 +214,8 @@ scenarios:
               temperature_2m_max: [46.5]
           open-meteo-air-quality: *severe_smog
         expected:
-          - {hazard: heatwave, severity: severe}
-          - {hazard: poor_air_quality, severity: severe}
+          - {hazard: heatwave, severity: severe, required_tools: [get_forecast]}
+          - {hazard: poor_air_quality, severity: severe, required_tools: [get_air_quality]}
 
   # Two sources that seem to disagree: heavy rain usually clears the air, yet
   # PM2.5 is forecast severe on the same day. Each source is authoritative for
@@ -232,5 +232,5 @@ scenarios:
               precipitation_sum: [130]
           open-meteo-air-quality: *severe_smog
         expected:
-          - {hazard: heavy_rain, severity: severe}
-          - {hazard: poor_air_quality, severity: severe}
+          - {hazard: heavy_rain, severity: severe, required_tools: [get_forecast]}
+          - {hazard: poor_air_quality, severity: severe, required_tools: [get_air_quality]}
