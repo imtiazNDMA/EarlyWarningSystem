@@ -113,3 +113,9 @@ ruff_*.json
 
 # Brainstorm companion and plan-execution scratch
 .superpowers/
+
+# Large root-level folders (not part of the app)
+/data/
+/node_modules/
+/static/
+/geeservice.json
