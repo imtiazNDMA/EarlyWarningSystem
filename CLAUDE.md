@@ -126,6 +126,10 @@ npm run generate:api
   Server-Sent Events. Under the test fixtures those sessions share the test's
   connection, so a rollback there also undoes events; only
   `TestEventsOutliveARollback` uses real commits, and it deletes its own rows.
+- Cross-origin access is an explicit allow-list: `EWS_CORS_ALLOWED_ORIGINS` (JSON list
+  of http(s) origins, never `*`) is empty by default because the browser calls the API
+  through the same-origin `/api` proxy. Bodies over `EWS_MAX_REQUEST_BYTES` get 413 and
+  string filters in query parameters carry a `max_length`.
 - Screening and lifecycle decisions are pure logic. Thresholds are loaded from
   `ews/screening/data/thresholds.yaml`.
 - Alerts are append-only. Lifecycle changes end old records and create replacements;

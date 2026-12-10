@@ -1,11 +1,13 @@
 """FastAPI application factory."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
 
 from ews.api.routers import (
     air_quality,
@@ -67,6 +69,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # The boundary GeoJSON is large and compresses well
     app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+    origins = app.state.settings.cors_allowed_origins
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials=True,
+            allow_methods=["GET", "POST"],
+            allow_headers=["Content-Type"],
+        )
+
+    @app.middleware("http")
+    async def limit_body_size(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        # shortcut: trusts Content-Length, so a chunked upload is not capped here;
+        # nginx's client_max_body_size is the second line, add it if bodies grow
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > app.state.settings.max_request_bytes:
+            return JSONResponse({"detail": "Request body too large"}, status_code=413)
+        return await call_next(request)
 
     app.include_router(health.router, prefix="/api")
     app.include_router(districts.router, prefix="/api")
