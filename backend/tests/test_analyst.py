@@ -306,7 +306,12 @@ class TestToolLoop:
         assert "<tool_result> tags" in model.requests[0]["messages"][0]["content"]
 
     async def test_air_quality_has_a_tool_of_its_own(
-        self, app: FastAPI, client: AsyncClient, upstream: Upstream, model: Model
+        self,
+        app: FastAPI,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        upstream: Upstream,
+        model: Model,
     ) -> None:
         app.state.settings.analyst_max_signals = 1
         assert upstream.air_quality is not None
@@ -324,7 +329,9 @@ class TestToolLoop:
 
         air, forecast = (
             json.loads(result["result"])
-            for result in await events_named(client, finished["id"], "tool_result")
+            for result in await recorded_events(
+                db_session, finished["id"], "tool_result"
+            )
         )
         assert air["source"] == "open-meteo-air-quality"
         assert air["measure"] == "daily mean PM2.5"
@@ -342,7 +349,11 @@ class TestToolLoop:
         assert air["snapshot_id"] != weather["snapshot_id"]
 
     async def test_the_air_quality_tool_says_when_there_is_no_data(
-        self, client: AsyncClient, upstream: Upstream, model: Model
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        upstream: Upstream,
+        model: Model,
     ) -> None:
         assert upstream.air_quality is not None
         upstream.air_quality.failing = True
@@ -351,7 +362,7 @@ class TestToolLoop:
             client, upstream, model, model_turn(tool_call("get_air_quality")), submit()
         )
 
-        (result,) = await events_named(client, finished["id"], "tool_result")
+        (result,) = await recorded_events(db_session, finished["id"], "tool_result")
         assert result["ok"] is True
         assert json.loads(result["result"]) == {
             "source": "open-meteo-air-quality",
