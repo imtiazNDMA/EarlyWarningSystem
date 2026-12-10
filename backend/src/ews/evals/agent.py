@@ -8,9 +8,11 @@ Run it by hand against a configured provider; the model is what is being measure
 
 import argparse
 import asyncio
+import datetime as dt
 import json
 import statistics
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
@@ -21,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.alerts.service import Screened
 from ews.analyst.agent import PROMPT_VERSION, Analysis, analyse
-from ews.analyst.assessment import decision_of
+from ews.analyst.assessment import HazardAssessment, decision_of
 from ews.analyst.tools import Toolbox
 from ews.core.settings import get_settings
 from ews.cycles.events import RunRecorder
@@ -30,12 +32,13 @@ from ews.districts.registry import packaged_districts
 from ews.evals.runner import (
     DEFAULT_SCENARIOS,
     DistrictScenario,
+    EvalReport,
     ScenarioSet,
     _screen_source,
     evaluate,
 )
 from ews.llm.gateway import CallOutcome, LLMCall, LLMGateway
-from ews.screening.rules import Level
+from ews.screening.rules import Level, Signal
 from ews.screening.thresholds import load_rules
 
 Key = tuple[str, str, str]
@@ -113,7 +116,7 @@ def _district(district: DistrictScenario) -> District:
     row = rows[district.id]
     return District(
         id=row["id"],
-        name_en=row["name_en"],
+        name_en=district.name_en or row["name_en"],
         name_ur=row["name_ur"],
         province=district.province,
         lat=row["lat"],
@@ -126,34 +129,71 @@ def _ratio(part: float, whole: float) -> float | None:
     return part / whole if whole else None
 
 
-async def evaluate_agent(
+@dataclass(frozen=True)
+class Judgement:
+    """What became of one screening signal once the analyst had judged it."""
+
+    scenario_id: str
+    district_id: str
+    signal: Signal
+    screened: Screened
+    outcome: str
+    # None when the analysis failed, so the rule-based alert stands
+    assessment: HazardAssessment | None
+
+    @property
+    def key(self) -> Key:
+        return (self.scenario_id, self.district_id, self.signal.hazard)
+
+    @property
+    def decision(self) -> str | None:
+        if self.assessment is None:
+            return None
+        return decision_of(self.signal, self.assessment)
+
+    @property
+    def standing(self) -> tuple[Level, dt.date, dt.date] | None:
+        """The alert that would stand: severity and window, or None if dismissed."""
+        if self.assessment is None:
+            return self.signal.level, self.signal.onset, self.signal.expires
+        if not self.assessment.supported:
+            return None
+        return (
+            self.assessment.severity,
+            self.assessment.onset,
+            self.assessment.expires,
+        )
+
+
+@dataclass
+class Replay:
+    """Every signal of a scenario set, judged, with what the model was asked."""
+
+    scenarios: ScenarioSet
+    baseline: EvalReport
+    judgements: list[Judgement]
+    recorder: _MemoryRecorder
+    latencies: list[int]
+
+
+async def replay(
     path: Path,
     gateway: LLMGateway,
     *,
     max_steps: int,
     time_budget_seconds: float,
-) -> AgentEvalReport:
-    """Have the analyst judge every signal in ``path`` and score what stands."""
-    scenario_bytes = path.read_bytes()
-    scenario_set = ScenarioSet.model_validate(yaml.safe_load(scenario_bytes))
+) -> Replay:
+    """Have the analyst judge every signal the rules raise in ``path``."""
+    scenario_set = ScenarioSet.model_validate(yaml.safe_load(path.read_bytes()))
     rules = load_rules()
-    baseline = evaluate(path)
-
-    expected: dict[Key, Level] = {}
-    baseline_predicted: dict[Key, Level] = {}
-    predicted: dict[Key, Level] = {}
-    outcomes: Counter[str] = Counter()
-    decisions: Counter[str] = Counter()
     recorder = _MemoryRecorder()
+    judgements: list[Judgement] = []
     latencies: list[int] = []
-    signals = 0
 
     for scenario in scenario_set.scenarios:
         districts = {d.id: _district(d) for d in scenario.districts}
         screenings: list[Screened] = []
         for district in scenario.districts:
-            for outcome in district.expected:
-                expected[(scenario.id, district.id, outcome.hazard)] = outcome.severity
             for source, payload in district.source_payloads.items():
                 days, found = _screen_source(source, payload, district.province, rules)
                 screenings.append(
@@ -162,9 +202,6 @@ async def evaluate_agent(
         session = cast(AsyncSession, _NoAlertHistory())
         for screened in screenings:
             for signal in screened.signals:
-                signals += 1
-                key = (scenario.id, screened.district_id, signal.hazard)
-                baseline_predicted[key] = signal.level
                 calls_before = len(recorder.calls)
                 analysis: Analysis = await analyse(
                     gateway,
@@ -176,17 +213,49 @@ async def evaluate_agent(
                     max_steps=max_steps,
                     time_budget_seconds=time_budget_seconds,
                 )
-                outcomes[analysis.outcome] += 1
                 latencies.append(
                     sum(call.latency_ms for call, _ in recorder.calls[calls_before:])
                 )
-                assessment = analysis.assessment
-                if assessment is None:
-                    predicted[key] = signal.level
-                    continue
-                decisions[decision_of(signal, assessment)] += 1
-                if assessment.supported:
-                    predicted[key] = assessment.severity
+                judgements.append(
+                    Judgement(
+                        scenario.id,
+                        screened.district_id,
+                        signal,
+                        screened,
+                        analysis.outcome,
+                        analysis.assessment,
+                    )
+                )
+    return Replay(scenario_set, evaluate(path), judgements, recorder, latencies)
+
+
+async def evaluate_agent(
+    path: Path,
+    gateway: LLMGateway,
+    *,
+    max_steps: int,
+    time_budget_seconds: float,
+) -> AgentEvalReport:
+    """Have the analyst judge every signal in ``path`` and score what stands."""
+    run = await replay(
+        path, gateway, max_steps=max_steps, time_budget_seconds=time_budget_seconds
+    )
+    baseline, recorder, latencies = run.baseline, run.recorder, run.latencies
+    expected: dict[Key, Level] = {
+        (scenario.id, district.id, outcome.hazard): outcome.severity
+        for scenario in run.scenarios.scenarios
+        for district in scenario.districts
+        for outcome in district.expected
+    }
+    baseline_predicted = {j.key: j.signal.level for j in run.judgements}
+    predicted: dict[Key, Level] = {}
+    for judgement in run.judgements:
+        if (standing := judgement.standing) is not None:
+            predicted[judgement.key] = standing[0]
+    signals = len(run.judgements)
+    outcomes = Counter(j.outcome for j in run.judgements)
+    decisions = Counter(j.decision for j in run.judgements if j.decision)
+    scenario_set = run.scenarios
 
     matched = set(expected) & set(predicted)
     correct = sum(expected[key] == predicted[key] for key in matched)
