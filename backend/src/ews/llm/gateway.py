@@ -491,6 +491,13 @@ class LLMGateway:
         }
         if self._model:
             body["model"] = self._model
+        if (
+            self._provider == "lm_studio"
+            and self._model == "qwen/qwen3.8-27b"
+            and tools is None
+        ):
+            # This model can return reasoning but leave structured content empty.
+            body["reasoning_effort"] = "none"
         if response_format:
             body["response_format"] = response_format
         if tools:
