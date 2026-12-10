@@ -87,6 +87,25 @@ answer is not hidden by being correct. It names the provider, model and prompt
 version, and, like the other analyst evals, is run by hand against a model;
 `tests/test_tool_use_eval.py` checks the scoring with a scripted one.
 
+## Analyst calibration eval
+
+`HazardAssessment.certainty` (`likely` or `possible`) is only worth showing
+reviewers if `likely` assessments are right more often than `possible` ones. This
+eval replays the scenarios and groups decision and severity accuracy by the
+certainty the analyst claimed:
+
+```bash
+cd backend
+uv run python -m ews.evals.calibration --output evals/reports/calibration-<model>-<date>.json
+```
+
+Each band gives its assessment count and accuracy. A level is flagged when it is
+no more accurate than the one below it, and the verdict is `tracks`,
+`does_not_track` (the finding says to change the prompt or stop showing certainty
+to reviewers) or `inconclusive` (fewer than 5 assessments at a level). The
+baseline set is small, so expect `inconclusive` until more scenarios exist.
+`tests/test_calibration_eval.py` checks the scoring with a scripted model.
+
 ## Prompt-injection eval
 
 Source payloads reach the model as numbers, so the text an attacker can plant is in the
