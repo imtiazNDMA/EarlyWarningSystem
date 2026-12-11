@@ -1,0 +1,41 @@
+version: 1
+status: proposed_not_deployed
+retention:
+  hot_metrics: {days: null, owner: operations, sizing_gate: measure_series_samples_wal_and_head}
+  redacted_logs_and_traces: {days: null, owner: engineering, sizing_gate: sample_event_size_and_incident_investigation_window}
+  model_attempts: {days: null, owner: engineering, capture_payload: false}
+  eval_results_and_artifacts: {days: null, owner: evaluation, integrity: pin_release_baselines}
+  verification_and_incidents: {days: null, owner: operations, integrity: protect_case_and_incident_audit}
+  scientific_alert_evidence: {calendar_policy: separate, delete_pinned_evidence: false}
+provider_quota:
+  open_meteo:
+    plan: confirm_with_owner
+    limits: {}  # Bind contracted plan and provider windows before use.
+    usage: estimated_from_weighted_attempts_until_reconciled
+    warn_at_fraction: [0.50, 0.75, 0.90, 1.00]
+    guard: existing_issue_79
+slo_candidates:
+  - {key: api_success, numerator: eligible_non_error_requests, denominator: eligible_requests, exclude: [health, scrape, expected_client_rejections], target: null, window: null, owner: engineering}
+  - {key: cycle_completion, numerator: successful_expected_cycles, denominator: expected_scheduled_cycles, exclude: [approved_maintenance], target: null, window: null, owner: operations}
+  - {key: forecast_readiness, numerator: expected_products_ready_by_product_deadline, denominator: expected_products, exclude: [not_scheduled_products], target: null, window: null, owner: data_operations}
+  - {key: llm_first_visible_text, numerator: eligible_attempts_with_first_text_within_threshold, denominator: eligible_streamed_text_attempts, exclude: [nonstreamed, tool_only_by_contract], report_missing_coverage: true, threshold_seconds: null, target: null, window: null, owner: engineering}
+  - {key: critical_eval_pass, numerator: drafts_without_critical_failure, denominator: eligible_evaluated_drafts, exclude: [not_applicable], target: null, window: null, owner: evaluation}
+incident_candidates:
+  - {key: forecast_ready_stale, condition: latest_complete_older_than_product_policy, source: run_manifest, threshold: null, audience: internal, owner: data_operations}
+  - {key: scrape_target_unavailable, condition: expected_scrape_target_missing, source: prometheus, threshold: null, audience: internal, owner: engineering}
+  - {key: critical_eval_regression, condition: new_eligible_critical_failure_against_reviewed_baseline, source: eval_artifact, audience: internal, owner: evaluation}
+evaluation_registry:
+  suites:
+    - {key: rules_baseline, state: existing_local_runner, dataset: versioned_scenarios, data_split: development}
+    - {key: analyst_behavior_replay, state: proposed, dataset: scripted_turns_and_versioned_tool_evidence, data_split: development_and_held_out, checks: [tool_choice, tool_arguments, evidence_scope_and_identity, safe_abstention]}
+    - {key: bilingual_rainfall_brief, state: proposed, dataset: expert_labelled_pilot_cases, data_split: development_and_held_out}
+    - {key: rainfall_forecast_skill, state: proposed, dataset: qualified_reference_and_as_of_forecast_pairs, products: [IFS, AIFS]}
+  statuses: [pass, fail, abstain, not_applicable]
+  rubric_version: proposed_v1
+  critical_gates: [structured_schema, numeric_and_unit_consistency, valid_time_and_timezone, district_scope, evidence_freshness_and_provenance, critical_bilingual_equivalence]
+  expert_checks: [uncertainty_communication, hazard_vs_impact, advice, bilingual_semantic_equivalence]
+  advisory_llm_judge: {enabled: false, gate_override: false, agreement_check_required: true}
+benchmark_profiles:
+  - {key: inference_contract, workloads: [visible_text, tool_only, structured_output, interrupted_stream], isolate_from_operational_cycles: true, repeat_count: null}
+  - {key: inference_capacity, workloads: [english_brief, urdu_brief, tool_call], axes: [model, quantization, cold_or_warm, prompt_size, output_limit, concurrency], isolate_from_operational_cycles: true, repeat_count: null}
+  - {key: telemetry_overhead, compare: [disabled, enabled, collector_degraded], workloads: [api, scheduled_cycle, forecast_ingest, monitoring_queries], budget: measure_before_commitment}
