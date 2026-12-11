@@ -6,7 +6,15 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from ews.evals.runner import BACKEND_ROOT, DEFAULT_SCENARIOS, evaluate
+from ews.evals.runner import (
+    BACKEND_ROOT,
+    DEFAULT_SCENARIOS,
+    Baseline,
+    evaluate,
+    regressions,
+)
+
+REPLAY_BASELINE = BACKEND_ROOT / "evals/reports/recorded-model-v1.json"
 
 
 def test_evaluate_reports_detection_and_severity_metrics(tmp_path: Path) -> None:
@@ -217,3 +225,30 @@ def test_recorded_rules_baseline() -> None:
     assert report.hazard_recall == 1.0
     assert report.severity_accuracy == 1.0
     assert report.model_dump() == recorded
+
+
+@pytest.mark.eval
+def test_recorded_model_replay_passes_gate() -> None:
+    report = evaluate(DEFAULT_SCENARIOS, replay_model=True)
+    baseline = Baseline.model_validate_json(REPLAY_BASELINE.read_bytes())
+
+    assert report.texts_checked == 2
+    assert report.groundedness == 0.5
+    assert report.urdu_texts_checked == 1
+    assert report.urdu_equivalence == 1.0
+    assert regressions(report, baseline) == []
+
+
+def test_gate_accepts_exact_tolerance_but_rejects_worse_or_missing_scores() -> None:
+    baseline = Baseline.model_validate_json(REPLAY_BASELINE.read_bytes())
+    report = baseline.model_copy(update={"hazard_recall": 0.98, "hold_rate": 0.52})
+
+    assert regressions(report, baseline) == []
+    worse = report.model_copy(
+        update={"hazard_recall": 0.97, "hold_rate": 0.53, "urdu_equivalence": None}
+    )
+    assert [problem.split(":")[0] for problem in regressions(worse, baseline)] == [
+        "hazard_recall",
+        "hold_rate",
+        "urdu_equivalence",
+    ]

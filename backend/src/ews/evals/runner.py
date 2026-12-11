@@ -1,17 +1,20 @@
-"""Replay frozen source payloads through the deterministic screening baseline."""
+"""Score frozen source payloads and optionally replay frozen model replies."""
 
 import argparse
 import hashlib
 import json
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal, Self
 
 import yaml
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from ews.alerts.service import Screened, evidence_for
 from ews.alerts.text import AlertText, write_alert_text
+from ews.drafting.drafter import SYSTEM_PROMPT as ENGLISH_PROMPT
+from ews.drafting.urdu import SYSTEM_PROMPT as URDU_PROMPT
 from ews.drafting.verifier import (
     AlertDraft,
     Facts,
@@ -41,6 +44,8 @@ class ExpectedOutcome(BaseModel):
     severity: Level
     # Tools a sound investigation of this hazard calls before deciding
     required_tools: list[str] = []
+    model_english: AlertDraft | None = None
+    model_urdu: AlertDraft | None = None
     # Recorded Urdu of the rule-based alert for this outcome, to be scored
     urdu: AlertDraft | None = None
 
@@ -94,12 +99,13 @@ class ScenarioSet(BaseModel):
 
 
 class EvalReport(BaseModel):
-    """Aggregate rules-baseline metrics for a scenario set."""
+    """Aggregate screening and wording metrics for a scenario set."""
 
     system: str = "rules-only"
     scenario_set: str
     scenarios_sha256: str
     rules_sha256: str
+    prompts_sha256: str | None = None
     scenario_count: int
     district_count: int
     expected_hazards: int
@@ -113,16 +119,51 @@ class EvalReport(BaseModel):
     severity_accuracy: float | None
     # Alert wording put through the verifier that gates publication: the share
     # with every number and date in the evidence, and the share that would be
-    # held. Rule-based wording is never revised, so one is the other's complement
+    # held on this pass, before any revisions.
     texts_checked: int
     groundedness: float | None
     hold_rate: float | None
     # Recorded Urdu put through the checks that gate it: the share that keeps
     # to the glossary, and the share that makes the same claims as its English.
-    # Rule-based wording has no Urdu, so these are null without recorded texts
+    # These are null without recorded texts.
     urdu_texts_checked: int
     urdu_glossary_compliance: float | None
     urdu_equivalence: float | None
+
+
+class Baseline(EvalReport):
+    tolerance: float = Field(ge=0, lt=1)
+
+
+def regressions(report: EvalReport, baseline: Baseline) -> list[str]:
+    """Compare scores directionally and fail if the replay is no longer comparable."""
+    problems = []
+    for key in ("system", "scenarios_sha256", "prompts_sha256"):
+        if getattr(report, key) != getattr(baseline, key):
+            problems.append(f"{key} changed; review fixtures and baseline")
+    for key in ("texts_checked", "urdu_texts_checked"):
+        if getattr(report, key) < getattr(baseline, key):
+            problems.append(f"{key}: {getattr(report, key)} < {getattr(baseline, key)}")
+    for key in (
+        "hazard_precision",
+        "hazard_recall",
+        "severity_accuracy",
+        "groundedness",
+        "hold_rate",
+        "urdu_glossary_compliance",
+        "urdu_equivalence",
+    ):
+        lower_is_better = key == "hold_rate"
+        actual = getattr(report, key)
+        target = getattr(baseline, key)
+        if target is None or not 0 <= target <= 1:
+            problems.append(f"{key}: baseline must contain a score in [0, 1]")
+            continue
+        margin = baseline.tolerance if lower_is_better else -baseline.tolerance
+        limit = target + margin
+        if actual is None or (actual > limit if lower_is_better else actual < limit):
+            problems.append(f"{key}: {actual} vs baseline {target} (limit {limit:.4f})")
+    return problems
 
 
 def _rules_for(fields: set[str], rules: Sequence[HazardRule]) -> list[HazardRule]:
@@ -162,7 +203,11 @@ def _rule_wording(
     return write_alert_text(signal, district_id), facts
 
 
-def evaluate(path: Path) -> EvalReport:
+def _rate(numerator: int, denominator: int) -> float | None:
+    return numerator / denominator if denominator else None
+
+
+def evaluate(path: Path, *, replay_model: bool = False) -> EvalReport:
     """Evaluate every scenario in ``path`` without network or database access."""
     scenario_bytes = path.read_bytes()
     scenario_set = ScenarioSet.model_validate(yaml.safe_load(scenario_bytes))
@@ -182,10 +227,9 @@ def evaluate(path: Path) -> EvalReport:
     for scenario in scenario_set.scenarios:
         for district in scenario.districts:
             district_count += 1
-            recorded_urdu = {}
+            outcomes = {outcome.hazard: outcome for outcome in district.expected}
             for outcome in district.expected:
                 expected[(scenario.id, district.id, outcome.hazard)] = outcome.severity
-                recorded_urdu[outcome.hazard] = outcome.urdu
             for source, payload in district.source_payloads.items():
                 days, signals = _screen_source(
                     source, payload, district.province, rules
@@ -193,13 +237,25 @@ def evaluate(path: Path) -> EvalReport:
                 for signal in signals:
                     predicted[(scenario.id, district.id, signal.hazard)] = signal.level
                     text, facts = _rule_wording(district.id, days, signal)
+                    recorded = outcomes.get(signal.hazard)
+                    model_english = (
+                        recorded.model_english if recorded is not None else None
+                    )
+                    draft = model_english if replay_model else AlertDraft(**vars(text))
+                    if draft is None:
+                        continue
                     texts_checked += 1
-                    texts_verified += not verify(AlertDraft(**vars(text)), facts)
-                    urdu = recorded_urdu.get(signal.hazard)
+                    texts_verified += not verify(draft, facts)
+                    urdu = _urdu_to_score(recorded, replay_model)
                     if urdu is not None:
                         urdu_checked += 1
                         urdu_compliant += not glossary_problems(urdu)
-                        urdu_equivalent += not equivalence_problems(urdu, text, facts)
+                        english = AlertText(
+                            draft.headline, draft.body, draft.instructions
+                        )
+                        urdu_equivalent += not equivalence_problems(
+                            urdu, english, facts
+                        )
 
     expected_keys = set(expected)
     predicted_keys = set(predicted)
@@ -208,12 +264,20 @@ def evaluate(path: Path) -> EvalReport:
     correct_severities = sum(expected[key] == predicted[key] for key in matched)
 
     return EvalReport(
+        system="recorded-model" if replay_model else "rules-only",
         scenario_set=scenario_set.version,
         # Line endings differ between checkouts; the scenarios do not
         scenarios_sha256=hashlib.sha256(
             scenario_bytes.replace(b"\r\n", b"\n")
         ).hexdigest(),
         rules_sha256=hashlib.sha256(serialized_rules).hexdigest(),
+        prompts_sha256=(
+            hashlib.sha256(
+                json.dumps([ENGLISH_PROMPT, URDU_PROMPT]).encode()
+            ).hexdigest()
+            if replay_model
+            else None
+        ),
         scenario_count=len(scenario_set.scenarios),
         district_count=district_count,
         expected_hazards=len(expected_keys),
@@ -222,35 +286,48 @@ def evaluate(path: Path) -> EvalReport:
         false_positives=len(predicted_keys - expected_keys),
         false_negatives=len(expected_keys - predicted_keys),
         correct_severities=correct_severities,
-        hazard_precision=(
-            true_positives / len(predicted_keys) if predicted_keys else None
-        ),
-        hazard_recall=(true_positives / len(expected_keys) if expected_keys else None),
-        severity_accuracy=(
-            correct_severities / true_positives if true_positives else None
-        ),
+        hazard_precision=_rate(true_positives, len(predicted_keys)),
+        hazard_recall=_rate(true_positives, len(expected_keys)),
+        severity_accuracy=_rate(correct_severities, true_positives),
         texts_checked=texts_checked,
-        groundedness=texts_verified / texts_checked if texts_checked else None,
-        hold_rate=1 - texts_verified / texts_checked if texts_checked else None,
+        groundedness=_rate(texts_verified, texts_checked),
+        hold_rate=_rate(texts_checked - texts_verified, texts_checked),
         urdu_texts_checked=urdu_checked,
-        urdu_glossary_compliance=(
-            urdu_compliant / urdu_checked if urdu_checked else None
-        ),
-        urdu_equivalence=urdu_equivalent / urdu_checked if urdu_checked else None,
+        urdu_glossary_compliance=_rate(urdu_compliant, urdu_checked),
+        urdu_equivalence=_rate(urdu_equivalent, urdu_checked),
     )
 
 
+def _urdu_to_score(
+    outcome: ExpectedOutcome | None, replay_model: bool
+) -> AlertDraft | None:
+    if outcome is None:
+        return None
+    return outcome.model_urdu if replay_model else outcome.urdu
+
+
 def main() -> None:
-    """Run the rules baseline and optionally save the JSON report."""
+    """Write the current report before returning a failing gate exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenarios", type=Path, default=DEFAULT_SCENARIOS)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--replay-model", action="store_true")
+    parser.add_argument("--baseline", type=Path, help="check recorded-model metrics")
     args = parser.parse_args()
-    rendered = json.dumps(evaluate(args.scenarios).model_dump(), indent=2) + "\n"
+    if args.baseline and not args.replay_model:
+        parser.error("--baseline requires --replay-model")
+    report = evaluate(args.scenarios, replay_model=args.replay_model)
+    rendered = report.model_dump_json(indent=2) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(rendered, encoding="utf-8")
     print(rendered, end="")
+    if args.baseline:
+        baseline = Baseline.model_validate_json(args.baseline.read_bytes())
+        problems = regressions(report, baseline)
+        if problems:
+            print("Eval gate failed:\n- " + "\n- ".join(problems), file=sys.stderr)
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

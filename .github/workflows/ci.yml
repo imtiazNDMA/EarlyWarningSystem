@@ -87,6 +87,35 @@ jobs:
       - name: Run tests with pytest
         run: uv run pytest -v
 
+  evals:
+    name: Offline evaluation gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --frozen --no-dev
+      - name: Run offline evaluation gate
+        id: gate
+        run: >-
+          uv run --offline --no-sync python -m ews.evals.runner --replay-model
+          --baseline evals/reports/recorded-model-v1.json
+          --output "${RUNNER_TEMP}/eval-results.json"
+      - name: Upload evaluation results
+        if: ${{ !cancelled() && steps.gate.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: ${{ runner.temp }}/eval-results.json
+          if-no-files-found: error
+
   frontend:
     name: Frontend lint, type check, test & build
     runs-on: ubuntu-latest
