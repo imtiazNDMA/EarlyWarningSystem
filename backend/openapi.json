@@ -2183,6 +2183,46 @@
         "title": "PointRainfall",
         "type": "object"
       },
+      "QuotaWindowOut": {
+        "description": "Estimated weighted calls in one window against its limit.",
+        "properties": {
+          "level": {
+            "enum": [
+              "ok",
+              "warning",
+              "exceeded"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "number"
+          },
+          "name": {
+            "enum": [
+              "minute",
+              "hour",
+              "day",
+              "month"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "used": {
+            "title": "Used",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "used",
+          "limit",
+          "level"
+        ],
+        "title": "QuotaWindowOut",
+        "type": "object"
+      },
       "RainfallComparison": {
         "properties": {
           "attribution": {
@@ -2349,6 +2389,7 @@
               "urdu_checked",
               "urdu_failed",
               "urdu_skipped",
+              "quota_warning",
               "error",
               "run_finished"
             ],
@@ -2801,6 +2842,7 @@
               "urdu_checked",
               "urdu_failed",
               "urdu_skipped",
+              "quota_warning",
               "error",
               "run_finished"
             ],
@@ -2868,6 +2910,38 @@
           "action"
         ],
         "title": "Transition",
+        "type": "object"
+      },
+      "UsageOut": {
+        "description": "Estimated source quota use; estimates, not the provider's own count.",
+        "properties": {
+          "level": {
+            "enum": [
+              "ok",
+              "warning",
+              "exceeded"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "projected_month_end": {
+            "title": "Projected Month End",
+            "type": "number"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/QuotaWindowOut"
+            },
+            "title": "Windows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "windows",
+          "level",
+          "projected_month_end"
+        ],
+        "title": "UsageOut",
         "type": "object"
       },
       "UserChange": {
@@ -4405,6 +4479,28 @@
         "summary": "Current Signals",
         "tags": [
           "cycles"
+        ]
+      }
+    },
+    "/api/usage": {
+      "get": {
+        "description": "Each quota window's estimated use, and a month-end projection.",
+        "operationId": "usage_api_usage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Usage",
+        "tags": [
+          "usage"
         ]
       }
     },

@@ -17,6 +17,7 @@ from ews.districts.models import District
 from ews.sources.errors import SourceError
 from ews.sources.models import SourceSnapshot
 from ews.sources.open_meteo import HOURLY_SOURCE, SOURCE, OpenMeteoForecastClient
+from ews.sources.quota import QuotaLimits
 from ews.sources.usage import ApiRequestLog
 
 logger = logging.getLogger(__name__)
@@ -175,7 +176,11 @@ async def _ingest_into_configured_database() -> None:
             client = OpenMeteoForecastClient(
                 http,
                 settings.open_meteo_forecast_url,
-                log=ApiRequestLog(open_session, caller="command"),
+                log=ApiRequestLog(
+                    open_session,
+                    caller="command",
+                    limits=QuotaLimits.from_settings(settings),
+                ),
             )
             stored = await ingest_all_forecasts(
                 session, client, settings.forecast_batch_size, settings.forecast_days

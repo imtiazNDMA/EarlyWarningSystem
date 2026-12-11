@@ -19,6 +19,7 @@ from ews.api.routers import (
     health,
     monitoring,
     review,
+    usage,
 )
 from ews.core.db import create_engine, create_session_factory
 from ews.core.logging import configure_logging
@@ -26,6 +27,7 @@ from ews.core.settings import Settings, get_settings
 from ews.llm.gateway import LLMGateway
 from ews.sources.open_meteo import OpenMeteoForecastClient
 from ews.sources.open_meteo_air_quality import OpenMeteoAirQualityClient
+from ews.sources.quota import QuotaLimits
 from ews.sources.usage import ApiRequestLog
 
 
@@ -38,7 +40,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine = create_engine(settings.database_url)
     app.state.session_factory = create_session_factory(engine)
     http = httpx.AsyncClient(timeout=settings.source_timeout_seconds)
-    requests = ApiRequestLog(app.state.session_factory, caller="api")
+    requests = ApiRequestLog(
+        app.state.session_factory,
+        caller="api",
+        limits=QuotaLimits.from_settings(settings),
+    )
     app.state.forecast_client = OpenMeteoForecastClient(
         http, settings.open_meteo_forecast_url, log=requests
     )
@@ -100,4 +106,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router, prefix="/api")
     app.include_router(review.router, prefix="/api")
     app.include_router(monitoring.router, prefix="/api")
+    app.include_router(usage.router, prefix="/api")
     return app

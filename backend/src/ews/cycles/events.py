@@ -40,6 +40,7 @@ EventType = Literal[
     "urdu_checked",
     "urdu_failed",
     "urdu_skipped",
+    "quota_warning",
     "error",
     "run_finished",
 ]
@@ -88,6 +89,7 @@ PUBLIC_FIELDS: dict[str, tuple[str, ...]] = {
     "urdu_checked": (*_SUBJECT, "attempt", "passed", "problems"),
     "urdu_failed": (*_SUBJECT, "reason", "problems"),
     "urdu_skipped": ("reason", "alerts"),
+    "quota_warning": ("level", "windows"),
     "error": ("message",),
     "run_finished": ("status", "district_count", "signal_count"),
 }

@@ -55,46 +55,30 @@ async def send(
             that retrying cannot fix
     """
 
-    async def record(
-        attempt: int, started: float, response: httpx.Response | None, error: str
-    ) -> None:
-        if log is None:
-            return
-        ok = response is not None and response.status_code == httpx.codes.OK
-        await log.record(
-            ApiRequest(
-                at=dt.datetime.now(dt.UTC),
-                source=source,
-                endpoint=url,
-                run_id=current_run_id(),
-                attempt=attempt,
-                location_count=shape.locations,
-                variable_count=shape.variables,
-                days=shape.days,
-                weighted_calls_estimate=weighted_calls(
-                    shape.locations, shape.variables, shape.days
-                ),
-                outcome="ok"
-                if ok
-                else ("http_error" if response is not None else "network_error"),
-                status_code=response.status_code if response is not None else None,
-                latency_ms=round((time.monotonic() - started) * 1000),
-                response_bytes=len(response.content) if response is not None else None,
-                error=error or None,
-            )
-        )
-
+    cost = weighted_calls(shape.locations, shape.variables, shape.days)
     for attempt in range(1, retry.max_attempts + 1):
         last = attempt == retry.max_attempts
+        if log is not None:
+            await log.check(source, cost)
         started = time.monotonic()
         try:
             response = await http.get(url, params=params)
         except httpx.HTTPError as error:
-            await record(attempt, started, None, type(error).__name__)
+            await _record(
+                log,
+                source,
+                url,
+                shape,
+                cost,
+                attempt,
+                started,
+                None,
+                type(error).__name__,
+            )
             if last:
                 raise SourceError(source, f"request failed: {error}") from error
         else:
-            await record(attempt, started, response, "")
+            await _record(log, source, url, shape, cost, attempt, started, response, "")
             if response.status_code == httpx.codes.OK:
                 return response
             wait = _retry_after(response)
@@ -111,6 +95,46 @@ async def send(
                 continue
         await retry.sleep(retry.delay(attempt))
     raise AssertionError("unreachable")  # pragma: no cover
+
+
+async def _record(  # noqa: PLR0913
+    log: ApiRequestLog | None,
+    source: str,
+    url: str,
+    shape: RequestShape,
+    cost: float,
+    attempt: int,
+    started: float,
+    response: httpx.Response | None,
+    error: str,
+) -> None:
+    """Write one attempt to the request log, if there is one."""
+    if log is None:
+        return
+    if response is None:
+        outcome = "network_error"
+    elif response.status_code == httpx.codes.OK:
+        outcome = "ok"
+    else:
+        outcome = "http_error"
+    await log.record(
+        ApiRequest(
+            at=dt.datetime.now(dt.UTC),
+            source=source,
+            endpoint=url,
+            run_id=current_run_id(),
+            attempt=attempt,
+            location_count=shape.locations,
+            variable_count=shape.variables,
+            days=shape.days,
+            weighted_calls_estimate=cost,
+            outcome=outcome,
+            status_code=response.status_code if response is not None else None,
+            latency_ms=round((time.monotonic() - started) * 1000),
+            response_bytes=len(response.content) if response is not None else None,
+            error=error or None,
+        )
+    )
 
 
 def _retry_after(response: httpx.Response) -> float | None:

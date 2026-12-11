@@ -64,6 +64,15 @@ class Settings(BaseSettings):
     # runs left running for longer, which a crashed process leaves behind
     cycle_timeout_minutes: float = Field(default=60.0, gt=0)
 
+    # Source quota, in weighted calls (estimated by ews.sources.usage). Defaults
+    # are Open-Meteo's free tier. Requests outside a cycle are refused from the
+    # warning fraction on, so the rest of each window is kept for monitoring
+    quota_per_minute: float = Field(default=600, gt=0)
+    quota_per_hour: float = Field(default=5_000, gt=0)
+    quota_per_day: float = Field(default=10_000, gt=0)
+    quota_per_month: float = Field(default=300_000, gt=0)
+    quota_warning_fraction: float = Field(default=0.8, gt=0, le=1)
+
     # Language model. Unset values take the provider's default in ews.llm.gateway
     llm_provider: Literal["lm_studio", "groq"] = "lm_studio"
     llm_base_url: str | None = None

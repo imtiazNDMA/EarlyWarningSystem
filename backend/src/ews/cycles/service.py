@@ -51,6 +51,7 @@ from ews.sources.open_meteo import OpenMeteoForecastClient, parse_daily
 from ews.sources.open_meteo_air_quality import SOURCE as AIR_QUALITY_SOURCE
 from ews.sources.open_meteo_air_quality import OpenMeteoAirQualityClient
 from ews.sources.open_meteo_air_quality import parse_daily as parse_air_quality_daily
+from ews.sources.quota import QuotaLimits, quota_status
 from ews.sources.usage import ApiRequestLog
 
 logger = logging.getLogger(__name__)
@@ -144,6 +145,18 @@ async def run_cycle(
 
     with bound_run_id(run_id):
         await recorder.emit("run_started", trigger=trigger)
+        usage = await quota_status(
+            session, dt.datetime.now(dt.UTC), QuotaLimits.from_settings(settings)
+        )
+        if usage.level != "ok":
+            logger.warning(
+                "Starting run %s with source quota at %s", run_id, usage.level
+            )
+            await recorder.emit(
+                "quota_warning",
+                level=usage.level,
+                windows=[w.name for w in usage.windows if w.level != "ok"],
+            )
         deadline = asyncio.timeout(settings.cycle_timeout_minutes * 60)
         try:
             graph = cycle.graph(checkpointer or InMemorySaver())
@@ -661,7 +674,11 @@ async def _run_against_configured_database() -> None:
             httpx.AsyncClient(timeout=settings.source_timeout_seconds) as http,
             open_session() as session,
         ):
-            requests = ApiRequestLog(open_session, caller="command")
+            requests = ApiRequestLog(
+                open_session,
+                caller="command",
+                limits=QuotaLimits.from_settings(settings),
+            )
             client = OpenMeteoForecastClient(
                 http, settings.open_meteo_forecast_url, log=requests
             )

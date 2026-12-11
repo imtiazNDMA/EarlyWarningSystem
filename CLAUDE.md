@@ -83,6 +83,12 @@ npm run generate:api
   written to `api_requests` by `ApiRequestLog` on its own session, like `run_events`.
   Rows store the endpoint, never the query string, and a weighted-call estimate that
   counts each location as one call. Tests pass `NO_WAIT` so retries do not sleep.
+- `ews.sources.quota` sums those estimates over the rolling minute, hour and day and the
+  UTC month against `EWS_QUOTA_*` limits (free tier by default). Before each attempt
+  the log refuses with `QuotaExceededError` (a `SourceError`) a request outside a cycle
+  that would pass the warning fraction, or a cycle's request that would pass the
+  limit. A cycle starting past the warning level emits `quota_warning`;
+  `GET /api/usage` reports the windows and a month-end projection.
 - The `worker` service (`ews.cycles.worker`) starts a cycle at every
   `EWS_CYCLE_INTERVAL_MINUTES` boundary counted from midnight UTC (0 turns it off);
   `next_cycle_at` lets the API report the next time without asking the worker. At
