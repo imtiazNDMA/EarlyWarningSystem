@@ -20,13 +20,15 @@ from sqlalchemy.orm import InstrumentedAttribute
 from ews.api.dependencies import LLMGatewayDep, SessionDep, SettingsDep, require_role
 from ews.api.routers.cycles import RunOut
 from ews.api.routers.health import check_database, check_llm
+from ews.api.routers.usage import UsageOut
 from ews.auth.models import User
 from ews.cycles.events import EventType, events_after, private_payload
 from ews.cycles.models import LLMAttemptRecord, LLMCallRecord, Run, RunEvent
 from ews.cycles.schedule import cycle_stats, next_cycle_at
 from ews.cycles.service import list_runs
 from ews.llm.gateway import AttemptKind, AttemptOutcome, CallOutcome
-from ews.sources.models import SourceSnapshot
+from ews.sources.models import ApiRequest, SourceSnapshot
+from ews.sources.quota import QuotaLimits, quota_status
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/monitoring", tags=["monitoring"])
@@ -312,6 +314,117 @@ async def llm_report(_admin: AdminDep, session: SessionDep) -> LLMReport:
             )
             for call in recent
         ],
+    )
+
+
+class RequestOut(BaseModel):
+    """One physical attempt at a source request."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    at: dt.datetime
+    source: str
+    endpoint: str
+    caller: str
+    run_id: int | None
+    attempt: int
+    location_count: int
+    outcome: str
+    status_code: int | None
+    latency_ms: int
+    response_bytes: int | None
+    weighted_calls_estimate: float
+    error: str | None
+
+
+class ProviderReport(BaseModel):
+    """Source requests over the window. Rates are averages across the whole
+    window, idle time included. Quota figures are estimates from our own request
+    log; the provider reports no count, so confirmed use is null, not zero."""
+
+    status: Literal["ok", "no_samples"]
+    checked_at: dt.datetime
+    window_hours: int
+    # Physical attempts, and the logical requests they were made for
+    attempts: int
+    operations: int
+    retries: int
+    failed_attempts: int
+    # Attempts that timed out or never connected
+    network_errors: int
+    rate_limited: int
+    server_errors: int
+    estimated_weighted_calls: float
+    confirmed_weighted_calls: float | None
+    # Attempts that recorded a response size; the rest are unknown, not empty
+    attempts_with_bytes: int
+    response_bytes: int | None
+    bytes_per_second: float | None
+    quota: UsageOut
+    # Newest first, at most RECENT_CALLS
+    recent: list[RequestOut]
+
+
+@router.get("/providers")
+async def provider_report(
+    _admin: AdminDep, session: SessionDep, settings: SettingsDep
+) -> ProviderReport:
+    """Source request attempts, retries and quota use over the last day."""
+    now = dt.datetime.now(dt.UTC)
+    window = dt.timedelta(hours=LLM_WINDOW_HOURS)
+    recent_enough = ApiRequest.at >= now - window
+    request = ApiRequest
+
+    totals = (
+        await session.execute(
+            select(
+                func.count().label("attempts"),
+                func.count().filter(request.attempt == 1).label("operations"),
+                func.count().filter(request.outcome != "ok").label("failed"),
+                func.count()
+                .filter(request.outcome == "network_error")
+                .label("network"),
+                func.count().filter(request.status_code == 429).label("limited"),
+                func.count().filter(request.status_code >= 500).label("server"),
+                func.coalesce(func.sum(request.weighted_calls_estimate), 0.0).label(
+                    "estimate"
+                ),
+                func.count(request.response_bytes).label("with_bytes"),
+                func.sum(request.response_bytes).label("bytes"),
+            ).where(recent_enough)
+        )
+    ).one()
+    recent = (
+        await session.scalars(
+            select(request)
+            .where(recent_enough)
+            .order_by(request.id.desc())
+            .limit(RECENT_CALLS)
+        )
+    ).all()
+    quota = await quota_status(session, now, QuotaLimits.from_settings(settings))
+
+    return ProviderReport(
+        status="ok" if totals.attempts else "no_samples",
+        checked_at=now,
+        window_hours=LLM_WINDOW_HOURS,
+        attempts=totals.attempts,
+        operations=totals.operations,
+        retries=totals.attempts - totals.operations,
+        failed_attempts=totals.failed,
+        network_errors=totals.network,
+        rate_limited=totals.limited,
+        server_errors=totals.server,
+        estimated_weighted_calls=totals.estimate,
+        confirmed_weighted_calls=None,
+        attempts_with_bytes=totals.with_bytes,
+        response_bytes=totals.bytes,
+        bytes_per_second=(
+            None if totals.bytes is None else totals.bytes / window.total_seconds()
+        ),
+        quota=UsageOut.model_validate(quota),
+        recent=[RequestOut.model_validate(row) for row in recent],
     )
 
 

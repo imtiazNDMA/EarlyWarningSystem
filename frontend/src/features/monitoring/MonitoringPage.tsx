@@ -4,6 +4,7 @@ import { SignInForm } from '../auth/SignInForm'
 import { canMonitor, useMe } from '../auth/queries'
 import { signedOut } from '../review/queries'
 import { LlmSection } from './LlmSection'
+import { ProvidersSection } from './ProvidersSection'
 import { useMonitoringOverview } from './queries'
 import { RunTimelineView } from './RunTimelineView'
 
@@ -108,6 +109,9 @@ function Overview({ data, runId }: { data: MonitoringOverview; runId: number | n
       </div>
       <div className="mt-3">
         <LlmSection />
+      </div>
+      <div className="mt-3">
+        <ProvidersSection />
       </div>
       {runId !== null && (
         <div className="mt-3">

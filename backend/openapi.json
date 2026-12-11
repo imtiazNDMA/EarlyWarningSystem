@@ -2183,6 +2183,128 @@
         "title": "PointRainfall",
         "type": "object"
       },
+      "ProviderReport": {
+        "description": "Source requests over the window. Rates are averages across the whole\nwindow, idle time included. Quota figures are estimates from our own request\nlog; the provider reports no count, so confirmed use is null, not zero.",
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "attempts_with_bytes": {
+            "title": "Attempts With Bytes",
+            "type": "integer"
+          },
+          "bytes_per_second": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bytes Per Second"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "confirmed_weighted_calls": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Weighted Calls"
+          },
+          "estimated_weighted_calls": {
+            "title": "Estimated Weighted Calls",
+            "type": "number"
+          },
+          "failed_attempts": {
+            "title": "Failed Attempts",
+            "type": "integer"
+          },
+          "network_errors": {
+            "title": "Network Errors",
+            "type": "integer"
+          },
+          "operations": {
+            "title": "Operations",
+            "type": "integer"
+          },
+          "quota": {
+            "$ref": "#/components/schemas/UsageOut"
+          },
+          "rate_limited": {
+            "title": "Rate Limited",
+            "type": "integer"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/RequestOut"
+            },
+            "title": "Recent",
+            "type": "array"
+          },
+          "response_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Bytes"
+          },
+          "retries": {
+            "title": "Retries",
+            "type": "integer"
+          },
+          "server_errors": {
+            "title": "Server Errors",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "no_samples"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "window_hours": {
+            "title": "Window Hours",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "checked_at",
+          "window_hours",
+          "attempts",
+          "operations",
+          "retries",
+          "failed_attempts",
+          "network_errors",
+          "rate_limited",
+          "server_errors",
+          "estimated_weighted_calls",
+          "confirmed_weighted_calls",
+          "attempts_with_bytes",
+          "response_bytes",
+          "bytes_per_second",
+          "quota",
+          "recent"
+        ],
+        "title": "ProviderReport",
+        "type": "object"
+      },
       "QuotaWindowOut": {
         "description": "Estimated weighted calls in one window against its limit.",
         "properties": {
@@ -2281,6 +2403,114 @@
           "forecasts"
         ],
         "title": "RainfallComparison",
+        "type": "object"
+      },
+      "RequestOut": {
+        "description": "One physical attempt at a source request.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "caller": {
+            "title": "Caller",
+            "type": "string"
+          },
+          "endpoint": {
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "location_count": {
+            "title": "Location Count",
+            "type": "integer"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "response_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Bytes"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Code"
+          },
+          "weighted_calls_estimate": {
+            "title": "Weighted Calls Estimate",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "source",
+          "endpoint",
+          "caller",
+          "run_id",
+          "attempt",
+          "location_count",
+          "outcome",
+          "status_code",
+          "latency_ms",
+          "response_bytes",
+          "weighted_calls_estimate",
+          "error"
+        ],
+        "title": "RequestOut",
         "type": "object"
       },
       "ReviewOut": {
@@ -3923,6 +4153,56 @@
           }
         },
         "summary": "Overview",
+        "tags": [
+          "monitoring"
+        ]
+      }
+    },
+    "/api/monitoring/providers": {
+      "get": {
+        "description": "Source request attempts, retries and quota use over the last day.",
+        "operationId": "provider_report_api_monitoring_providers_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "ews_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ews Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Provider Report",
         "tags": [
           "monitoring"
         ]

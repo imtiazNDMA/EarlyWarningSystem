@@ -216,3 +216,64 @@ describe('MonitoringPage inference', () => {
     expect(within(section).getByText(/unknown output tokens/)).toBeInTheDocument()
   })
 })
+
+describe('MonitoringPage sources', () => {
+  it('labels estimated use apart from confirmed and unknown sizes as unknown', async () => {
+    fakeApi({
+      'GET /api/monitoring/llm': { status: 200, body: NO_CALLS },
+      'GET /api/auth/me': { status: 200, body: ADMIN },
+      'GET /api/monitoring/overview': { status: 200, body: overview() },
+      'GET /api/monitoring/providers': {
+        status: 200,
+        body: {
+          status: 'ok',
+          checked_at: '2026-12-04T09:30:00Z',
+          window_hours: 24,
+          attempts: 3,
+          operations: 1,
+          retries: 2,
+          failed_attempts: 2,
+          network_errors: 1,
+          rate_limited: 1,
+          server_errors: 0,
+          estimated_weighted_calls: 150,
+          confirmed_weighted_calls: null,
+          attempts_with_bytes: 1,
+          response_bytes: 1000,
+          bytes_per_second: 0.012,
+          quota: {
+            level: 'ok',
+            projected_month_end: 4500,
+            windows: [{ name: 'hour', used: 150, limit: 5000, level: 'ok' }],
+          },
+          recent: [
+            {
+              id: 1,
+              at: '2026-12-04T09:00:00Z',
+              source: 'open-meteo-forecast',
+              endpoint: 'https://weather.test',
+              caller: 'worker',
+              run_id: 7,
+              attempt: 2,
+              location_count: 50,
+              outcome: 'http_error',
+              status_code: 429,
+              latency_ms: 80,
+              response_bytes: null,
+              weighted_calls_estimate: 50,
+              error: null,
+            },
+          ],
+        },
+      },
+    })
+    renderWithQuery(<MonitoringPage />)
+
+    const section = await screen.findByRole('region', { name: 'Sources' })
+    expect(await within(section).findByText('150 estimated')).toBeInTheDocument()
+    expect(within(section).getByText('Confirmed: Unavailable')).toBeInTheDocument()
+    expect(within(section).getByText('Size recorded for 1 of 3 attempts')).toBeInTheDocument()
+    expect(within(section).getByText(/attempt 2 · http error \(HTTP 429\)/)).toBeInTheDocument()
+    expect(within(section).getByText(/hour: 150 of 5,000/)).toBeInTheDocument()
+  })
+})

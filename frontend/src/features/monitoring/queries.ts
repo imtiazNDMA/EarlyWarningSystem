@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { api, type LlmReport, type MonitoringOverview, type RunTimeline } from '../../api/client'
+import { api, type LlmReport, type MonitoringOverview, type ProviderReport, type RunTimeline } from '../../api/client'
 import { ApiError } from '../review/queries'
 
 /** The staff overview, refreshed every 30 seconds while the page is open. */
@@ -38,6 +38,19 @@ export function useLlmReport() {
     queryFn: async (): Promise<LlmReport> => {
       const { data, response } = await api.GET('/api/monitoring/llm')
       if (!data) throw new ApiError('The inference report could not be loaded.', response.status)
+      return data
+    },
+    refetchInterval: 60 * 1000,
+  })
+}
+
+/** Source request attempts, retries and quota use over the last day. */
+export function useProviderReport() {
+  return useQuery({
+    queryKey: ['monitoring', 'providers'],
+    queryFn: async (): Promise<ProviderReport> => {
+      const { data, response } = await api.GET('/api/monitoring/providers')
+      if (!data) throw new ApiError('The source report could not be loaded.', response.status)
       return data
     },
     refetchInterval: 60 * 1000,
