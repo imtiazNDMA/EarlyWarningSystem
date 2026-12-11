@@ -14,7 +14,7 @@ from ews.llm.gateway import LLMError, LLMGateway, LLMOutputError, Message
 
 logger = logging.getLogger(__name__)
 
-PROMPT_VERSION = "drafter-v1"
+PROMPT_VERSION = "drafter-v2"
 
 SYSTEM_PROMPT = """\
 You write public hazard alerts for districts in Pakistan, in plain English.
@@ -25,9 +25,11 @@ Rules:
 - Use only the facts given. Every number and date you write must appear in the \
 evidence; write dates as day and month, such as 9 October.
 - Name only the assessed hazard and only the assessed severity.
+- Do not predict secondary hazards or local impacts from the forecast values.
 - Headline: the severity, the hazard and the district, under 100 characters.
 - Body: two or three sentences on what is expected and when.
-- Instructions: one or two sentences of practical safety advice, with no numbers.
+- Instructions: one or two sentences of practical precautions for the assessed \
+hazard, with no numbers or predictions of consequences.
 - If the JSON has a reviewer_note, a reviewer sent an earlier draft back: follow \
 the note, except where it conflicts with these rules or the evidence."""
 

@@ -1,7 +1,6 @@
 """Check an alert draft against the facts it was written from.
 
-Pure logic with no I/O. There is no human approval step, so these checks are the
-only gate between a model's wording and publication.
+Pure logic with no I/O. These checks gate model wording before human review.
 """
 
 import datetime as dt
@@ -35,9 +34,44 @@ HAZARD_TERMS: dict[str, tuple[str, ...]] = {
     "strong_wind": ("wind", "winds", "gust", "gusts", "gale", "gales"),
     "heavy_snow": ("snow", "snowfall", "blizzard"),
     "poor_air_quality": ("air quality", "smog", "pollution", "haze"),
-    "riverine_flood": ("river flood", "river flooding", "riverine flood"),
-    "earthquake": ("earthquake", "earthquakes", "tremor", "tremors", "aftershock"),
 }
+
+# Keep rejection vocabulary out of the writer glossary. See HAZARD_CAPABILITIES.md.
+# shortcut: matches common wording only; use evidence-backed structured claims
+# when free-text semantic verification is needed.
+_UNSUPPORTED_EN = re.compile(
+    r"\b(?:flood(?:s|ed|ing|waters?)?|inundat(?:ion|ed)|landslides?|mudslides?|"
+    r"thunderstorms?|cold[\s-]+(?:waves?|spells?)|droughts?|"
+    r"(?:crop|harvest)[\s-]+(?:damage|loss(?:es)?|failures?)|"
+    r"(?:agricultural|crop)[\s-]+(?:weather[\s-]+)?risks?|"
+    r"population[\s-]+(?:impacts?|exposure)|(?:affected|exposed)[\s-]+population|"
+    r"water\s+(?:could|may|might|can|will)\s+(?:cover|fill|rise|flow|reach)|"
+    r"(?:people|residents|households|families|population)\s+"
+    r"(?:(?:will|may|could)\s+be\s+|(?:are|were)\s+)?"
+    r"(?:affected|exposed|displaced)|earthquakes?|tremors?|aftershocks?)\b",
+    re.IGNORECASE,
+)
+_UNSUPPORTED_UR = re.compile(
+    r"\b(?:سیلاب(?:ی)?|زیر[\sِ-]*آب|لینڈ\s*سلائیڈ(?:نگ)?|"
+    r"زمین\s+(?:کے\s+)?کھسک(?:نے|نا)|گرج(?:\s+و)?\s+چمک|"
+    r"تھنڈر\s*اسٹورم|سردی\s+کی\s+لہر|خشک\s*سالی|"
+    r"فصل(?:وں)?\s+(?:کا\s+نقصان|کو\s+نقصان|کی\s+تباہی)|"
+    r"(?:متاثرہ\s+آبادی|آبادی\s+(?:متاثر|پر\s+اثرات))|"
+    r"ڈوب\w*|بے\s+گھر|زلزل(?:ہ|ے))\b"
+)
+
+# An explicit instruction not to enter floodwater is a precaution, not a forecast
+# of flooding, so it is removed before the unsupported-claim check
+_PRECAUTION_EN = re.compile(
+    r"\b(?:never|do\s+not|don't|avoid)\s+(?:to\s+)?"
+    r"(?:driv(?:e|ing)|walk(?:ing)?|cross(?:ing)?|travel(?:l?ing)?|swim(?:ming)?)\s+"
+    r"(?:through|across|into|in)\s+(?:flooded\s+\w+|flood\s*waters?|floods?)\b",
+    re.IGNORECASE,
+)
+_PRECAUTION_UR = re.compile(
+    r"(?:زیر\s*آب\s+سڑکوں\s+پر|سیلابی\s+پانی\s+سے)\s+گاڑی\s+نہ\s+"
+    r"(?:چلائیں|گزاریں)"
+)
 
 MONTHS = (
     "january",
@@ -256,6 +290,10 @@ def _joined(text: AlertDraft | AlertText) -> str:
 def _check_urdu_hazards(text: str, facts: Facts) -> list[str]:
     """The Urdu must name the assessed hazard, in a glossary term, and no other."""
     problems = []
+    if _UNSUPPORTED_UR.search(_PRECAUTION_UR.sub(" ", text)):
+        problems.append(
+            "The Urdu names an unsupported hazard or impact; remove the claim."
+        )
     own = HAZARD_TERMS_UR.get(facts.hazard)
     if own and not _mentions(text, own):
         problems.append(
@@ -385,6 +423,10 @@ def _mentions(text: str, terms: Sequence[str]) -> str | None:
 def _check_hazards(text: str, facts: Facts) -> list[str]:
     """The text must not name a hazard other than the one assessed."""
     problems = []
+    if _UNSUPPORTED_EN.search(_PRECAUTION_EN.sub(" ", text)):
+        problems.append(
+            "The text names an unsupported hazard or impact; remove the claim."
+        )
     for hazard, terms in HAZARD_TERMS.items():
         if hazard == facts.hazard:
             continue

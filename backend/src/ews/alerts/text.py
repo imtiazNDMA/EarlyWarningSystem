@@ -26,10 +26,7 @@ METRIC_NAMES = {
 }
 
 INSTRUCTIONS = {
-    "heavy_rain": (
-        "Avoid low-lying areas and stream crossings. Expect possible urban "
-        "flooding and travel disruption."
-    ),
+    "heavy_rain": "Avoid low-lying areas and stream crossings.",
     "heatwave": (
         "Limit outdoor activity in the afternoon, drink water regularly, and "
         "check on older people and children."

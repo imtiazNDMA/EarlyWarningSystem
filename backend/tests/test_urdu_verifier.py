@@ -1,7 +1,10 @@
 """Tests for the Urdu verifier: glossary use and agreement with the English."""
 
 import datetime as dt
+from dataclasses import replace
 from typing import Any
+
+import pytest
 
 from ews.alerts.text import AlertText
 from ews.drafting.verifier import AlertDraft, Facts, verify_urdu
@@ -82,14 +85,41 @@ class TestGlossary:
         ]
 
     def test_a_transliterated_weather_word_is_rejected(self) -> None:
-        text = urdu(headline="لاہور کے لیے شدید بارش اور تھنڈر اسٹورم کا انتباہ")
+        text = urdu(headline="لاہور کے لیے شدید رین کا انتباہ")
 
         problems = verify_urdu(text, ENGLISH, FACTS)
 
         assert problems == [
-            'The Urdu transliterates an English weather word, "تھنڈر اسٹورم"; '
-            'use "گرج چمک".'
+            'The Urdu transliterates an English weather word, "رین"; use "بارش".',
         ]
+
+    @pytest.mark.parametrize(
+        "instructions",
+        [
+            "سیلاب کا امکان ہے۔",
+            "زمین کھسکنے کا خدشہ ہے۔",
+            "آبادی متاثر ہوگی۔",
+            "سڑکیں پانی میں ڈوب سکتی ہیں۔",
+            "زیر آب سڑکوں پر گاڑی نہ چلائیں۔ سڑکیں پانی میں ڈوب سکتی ہیں۔",
+        ],
+    )
+    def test_unsupported_claim_is_rejected(self, instructions: str) -> None:
+        assert verify_urdu(urdu(instructions=instructions), ENGLISH, FACTS) == [
+            "The Urdu names an unsupported hazard or impact; remove the claim."
+        ]
+
+    @pytest.mark.parametrize(
+        ("instructions", "english_instructions"),
+        [
+            ("زیر آب سڑکوں پر گاڑی نہ چلائیں۔", "Never drive through flooded roads."),
+            ("سیلابی پانی سے گاڑی نہ گزاریں۔", "Do not drive through floodwater."),
+        ],
+    )
+    def test_explicit_driving_precaution_is_allowed(
+        self, instructions: str, english_instructions: str
+    ) -> None:
+        english = replace(ENGLISH, instructions=english_instructions)
+        assert verify_urdu(urdu(instructions=instructions), english, FACTS) == []
 
     def test_latin_words_are_rejected_but_units_are_not(self) -> None:
         body = "9 اکتوبر کو Lahore میں بارش 120 mm، حد 100 mm، 10 اکتوبر تک۔"

@@ -152,10 +152,34 @@ class TestConsistency:
             'The text says "extreme", but the assessed severity is severe.'
         ]
 
-    def test_a_consequence_of_the_hazard_is_allowed(self) -> None:
-        text = draft(instructions="Expect urban flooding and travel disruption.")
+    @pytest.mark.parametrize(
+        "instructions",
+        [
+            "Expect urban flooding and travel disruption.",
+            "Flash floods are expected.",
+            "Roads could be inundated.",
+            "Water could cover roads.",
+            "Never drive through flooded roads. Water could cover roads.",
+            "Do not drive through floodwater; roads will be flooded.",
+            "Landslides are expected.",
+            "Many residents will be displaced.",
+            "Thunderstorms are also expected.",
+        ],
+    )
+    def test_unsupported_claim_is_rejected(self, instructions: str) -> None:
+        assert verify(draft(instructions=instructions), FACTS) == [
+            "The text names an unsupported hazard or impact; remove the claim."
+        ]
 
-        assert verify(text, FACTS) == []
+    @pytest.mark.parametrize(
+        "instructions",
+        [
+            "Never drive through flooded roads.",
+            "Avoid low-lying areas. Do not drive through floodwater.",
+        ],
+    )
+    def test_explicit_driving_precaution_is_allowed(self, instructions: str) -> None:
+        assert verify(draft(instructions=instructions), FACTS) == []
 
 
 class TestRuleBasedText:
