@@ -328,6 +328,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/monitoring/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Provider Report
+         * @description Source request attempts, retries and quota use over the last day.
+         */
+        get: operations["provider_report_api_monitoring_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/monitoring/runs/{run_id}/timeline": {
         parameters: {
             query?: never;
@@ -1384,6 +1404,53 @@ export interface components {
             valid_end_utc: string;
         };
         /**
+         * ProviderReport
+         * @description Source requests over the window. Rates are averages across the whole
+         *     window, idle time included. Quota figures are estimates from our own request
+         *     log; the provider reports no count, so confirmed use is null, not zero.
+         */
+        ProviderReport: {
+            /** Attempts */
+            attempts: number;
+            /** Attempts With Bytes */
+            attempts_with_bytes: number;
+            /** Bytes Per Second */
+            bytes_per_second: number | null;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Confirmed Weighted Calls */
+            confirmed_weighted_calls: number | null;
+            /** Estimated Weighted Calls */
+            estimated_weighted_calls: number;
+            /** Failed Attempts */
+            failed_attempts: number;
+            /** Network Errors */
+            network_errors: number;
+            /** Operations */
+            operations: number;
+            quota: components["schemas"]["UsageOut"];
+            /** Rate Limited */
+            rate_limited: number;
+            /** Recent */
+            recent: components["schemas"]["RequestOut"][];
+            /** Response Bytes */
+            response_bytes: number | null;
+            /** Retries */
+            retries: number;
+            /** Server Errors */
+            server_errors: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "no_samples";
+            /** Window Hours */
+            window_hours: number;
+        };
+        /**
          * QuotaWindowOut
          * @description Estimated weighted calls in one window against its limit.
          */
@@ -1429,6 +1496,43 @@ export interface components {
                 number,
                 number
             ];
+        };
+        /**
+         * RequestOut
+         * @description One physical attempt at a source request.
+         */
+        RequestOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Attempt */
+            attempt: number;
+            /** Caller */
+            caller: string;
+            /** Endpoint */
+            endpoint: string;
+            /** Error */
+            error: string | null;
+            /** Id */
+            id: number;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Location Count */
+            location_count: number;
+            /** Outcome */
+            outcome: string;
+            /** Response Bytes */
+            response_bytes: number | null;
+            /** Run Id */
+            run_id: number | null;
+            /** Source */
+            source: string;
+            /** Status Code */
+            status_code: number | null;
+            /** Weighted Calls Estimate */
+            weighted_calls_estimate: number;
         };
         /**
          * ReviewOut
@@ -2258,6 +2362,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonitoringOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    provider_report_api_monitoring_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                ews_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderReport"];
                 };
             };
             /** @description Validation Error */

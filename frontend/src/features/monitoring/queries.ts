@@ -1,45 +1,83 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery } from "@tanstack/react-query";
 
-import { api, type LlmReport, type MonitoringOverview, type RunTimeline } from '../../api/client'
-import { ApiError } from '../review/queries'
+import {
+  api,
+  type LlmReport,
+  type MonitoringOverview,
+  type ProviderReport,
+  type RunTimeline,
+} from "../../api/client";
+import { ApiError } from "../review/queries";
 
 /** The staff overview, refreshed every 30 seconds while the page is open. */
 export function useMonitoringOverview(enabled: boolean) {
   return useQuery({
-    queryKey: ['monitoring', 'overview'],
+    queryKey: ["monitoring", "overview"],
     queryFn: async (): Promise<MonitoringOverview> => {
-      const { data, response } = await api.GET('/api/monitoring/overview')
-      if (!data) throw new ApiError('The monitoring overview could not be loaded.', response.status)
-      return data
+      const { data, response } = await api.GET("/api/monitoring/overview");
+      if (!data)
+        throw new ApiError(
+          "The monitoring overview could not be loaded.",
+          response.status,
+        );
+      return data;
     },
     enabled,
     refetchInterval: 30 * 1000,
-  })
+  });
 }
 
 /** One run's private timeline: stages, tool outcomes and cited evidence. */
 export function useRunTimeline(runId: number) {
   return useQuery({
-    queryKey: ['monitoring', 'timeline', runId],
+    queryKey: ["monitoring", "timeline", runId],
     queryFn: async (): Promise<RunTimeline> => {
-      const { data, response } = await api.GET('/api/monitoring/runs/{run_id}/timeline', {
-        params: { path: { run_id: runId } },
-      })
-      if (!data) throw new ApiError('The run timeline could not be loaded.', response.status)
-      return data
+      const { data, response } = await api.GET(
+        "/api/monitoring/runs/{run_id}/timeline",
+        {
+          params: { path: { run_id: runId } },
+        },
+      );
+      if (!data)
+        throw new ApiError(
+          "The run timeline could not be loaded.",
+          response.status,
+        );
+      return data;
     },
-  })
+  });
 }
 
 /** Model calls and their requests over the last day. */
 export function useLlmReport() {
   return useQuery({
-    queryKey: ['monitoring', 'llm'],
+    queryKey: ["monitoring", "llm"],
     queryFn: async (): Promise<LlmReport> => {
-      const { data, response } = await api.GET('/api/monitoring/llm')
-      if (!data) throw new ApiError('The inference report could not be loaded.', response.status)
-      return data
+      const { data, response } = await api.GET("/api/monitoring/llm");
+      if (!data)
+        throw new ApiError(
+          "The inference report could not be loaded.",
+          response.status,
+        );
+      return data;
     },
     refetchInterval: 60 * 1000,
-  })
+  });
+}
+
+/** Source request attempts, retries and quota use over the last day. */
+export function useProviderReport() {
+  return useQuery({
+    queryKey: ["monitoring", "providers"],
+    queryFn: async (): Promise<ProviderReport> => {
+      const { data, response } = await api.GET("/api/monitoring/providers");
+      if (!data)
+        throw new ApiError(
+          "The source report could not be loaded.",
+          response.status,
+        );
+      return data;
+    },
+    refetchInterval: 60 * 1000,
+  });
 }

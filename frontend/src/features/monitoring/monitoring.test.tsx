@@ -1,179 +1,205 @@
-import { screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { MonitoringOverview } from '../../api/client'
-import { fakeApi, renderWithQuery } from '../../test/api'
-import { MonitoringPage } from './MonitoringPage'
+import type { MonitoringOverview } from "../../api/client";
+import { fakeApi, renderWithQuery } from "../../test/api";
+import { MonitoringPage } from "./MonitoringPage";
 
 const ADMIN = {
   id: 1,
-  username: 'root',
-  role: 'admin',
+  username: "root",
+  role: "admin",
   active: true,
-  created_at: '2026-12-01T00:00:00Z',
-}
+  created_at: "2026-12-01T00:00:00Z",
+};
 
 const RUN = {
   id: 7,
-  trigger: 'scheduled',
-  status: 'succeeded' as const,
-  started_at: '2026-12-04T09:00:00Z',
-  finished_at: '2026-12-04T09:02:00Z',
+  trigger: "scheduled",
+  status: "succeeded" as const,
+  started_at: "2026-12-04T09:00:00Z",
+  finished_at: "2026-12-04T09:02:00Z",
   district_count: 160,
   signal_count: 3,
   error: null,
-}
+};
 
-function overview(overrides: Partial<MonitoringOverview> = {}): MonitoringOverview {
+function overview(
+  overrides: Partial<MonitoringOverview> = {},
+): MonitoringOverview {
   return {
-    checked_at: '2026-12-04T09:30:00Z',
-    api: { status: 'ok', summary: 'Answering.' },
-    database: { status: 'ok', summary: 'reachable' },
-    model: { status: 'unavailable', summary: 'lm_studio: unreachable' },
+    checked_at: "2026-12-04T09:30:00Z",
+    api: { status: "ok", summary: "Answering." },
+    database: { status: "ok", summary: "reachable" },
+    model: { status: "unavailable", summary: "lm_studio: unreachable" },
     schedule: {
-      status: 'ok',
-      summary: 'A cycle every 60 minutes.',
+      status: "ok",
+      summary: "A cycle every 60 minutes.",
       interval_minutes: 60,
-      next_run_at: '2026-12-04T10:00:00Z',
+      next_run_at: "2026-12-04T10:00:00Z",
       overdue: false,
     },
     cycles: {
-      status: 'ok',
-      summary: 'The latest cycle succeeded.',
+      status: "ok",
+      summary: "The latest cycle succeeded.",
       last_run: RUN,
       last_success_at: RUN.finished_at,
       failures_last_24h: 0,
       recent: [RUN],
     },
     ...overrides,
-  }
+  };
 }
 
 const NO_CALLS = {
-  status: 'no_samples',
-  checked_at: '2026-12-04T09:30:00Z',
+  status: "no_samples",
+  checked_at: "2026-12-04T09:30:00Z",
   window_hours: 24,
   recent: [],
-}
+};
 
 function asAdmin(
   reply: { status: number; body?: unknown },
   llm: { status: number; body?: unknown } = { status: 200, body: NO_CALLS },
 ) {
   fakeApi({
-    'GET /api/monitoring/llm': llm,
-    'GET /api/auth/me': { status: 200, body: ADMIN },
-    'GET /api/monitoring/overview': reply,
-  })
+    "GET /api/monitoring/llm": llm,
+    "GET /api/auth/me": { status: 200, body: ADMIN },
+    "GET /api/monitoring/overview": reply,
+  });
 }
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => vi.restoreAllMocks());
 
-describe('MonitoringPage access', () => {
-  it('asks a signed-out visitor to sign in', async () => {
-    fakeApi({ 'GET /api/auth/me': { status: 401 } })
-    renderWithQuery(<MonitoringPage />)
+describe("MonitoringPage access", () => {
+  it("asks a signed-out visitor to sign in", async () => {
+    fakeApi({ "GET /api/auth/me": { status: 401 } });
+    renderWithQuery(<MonitoringPage />);
 
-    expect(await screen.findByText('Sign in to see monitoring.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Username')).toBeInTheDocument()
-  })
+    expect(
+      await screen.findByText("Sign in to see monitoring."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Username")).toBeInTheDocument();
+  });
 
-  it('tells a reviewer the page needs the admin role', async () => {
-    fakeApi({ 'GET /api/auth/me': { status: 200, body: { ...ADMIN, role: 'reviewer' } } })
-    renderWithQuery(<MonitoringPage />)
+  it("tells a reviewer the page needs the admin role", async () => {
+    fakeApi({
+      "GET /api/auth/me": { status: 200, body: { ...ADMIN, role: "reviewer" } },
+    });
+    renderWithQuery(<MonitoringPage />);
 
-    expect(await screen.findByText(/needs the admin role/)).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Cycles' })).not.toBeInTheDocument()
-  })
+    expect(await screen.findByText(/needs the admin role/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Cycles" }),
+    ).not.toBeInTheDocument();
+  });
 
-  it('asks to sign in again when the session has ended', async () => {
-    asAdmin({ status: 401 })
-    renderWithQuery(<MonitoringPage />)
+  it("asks to sign in again when the session has ended", async () => {
+    asAdmin({ status: 401 });
+    renderWithQuery(<MonitoringPage />);
 
-    expect(await screen.findByText('Your session has ended. Sign in again.')).toBeInTheDocument()
-  })
-})
+    expect(
+      await screen.findByText("Your session has ended. Sign in again."),
+    ).toBeInTheDocument();
+  });
+});
 
-describe('MonitoringPage overview', () => {
-  it('shows an unavailable model beside healthy cycle results', async () => {
-    asAdmin({ status: 200, body: overview() })
-    renderWithQuery(<MonitoringPage />)
+describe("MonitoringPage overview", () => {
+  it("shows an unavailable model beside healthy cycle results", async () => {
+    asAdmin({ status: 200, body: overview() });
+    renderWithQuery(<MonitoringPage />);
 
-    const model = await screen.findByRole('region', { name: 'Model' })
-    expect(model).toHaveTextContent('Unavailable')
-    expect(model).toHaveTextContent('lm_studio: unreachable')
-    const cycles = screen.getByRole('region', { name: 'Cycles' })
-    expect(cycles).toHaveTextContent('OK')
-    expect(cycles).toHaveTextContent('The latest cycle succeeded.')
-    const runs = within(cycles).getByRole('table', { name: 'Recent cycles' })
-    expect(runs).toHaveTextContent('Run 7')
-    expect(runs).toHaveTextContent('3 signals')
-    expect(within(runs).getByRole('link', { name: 'Run 7' })).toHaveAttribute(
-      'href',
-      '/monitoring?run=7',
-    )
-    expect(screen.getByRole('region', { name: 'Database' })).toHaveTextContent('OK')
-  })
+    const model = await screen.findByRole("region", { name: "Model" });
+    expect(model).toHaveTextContent("Unavailable");
+    expect(model).toHaveTextContent("lm_studio: unreachable");
+    const cycles = screen.getByRole("region", { name: "Cycles" });
+    expect(cycles).toHaveTextContent("OK");
+    expect(cycles).toHaveTextContent("The latest cycle succeeded.");
+    const runs = within(cycles).getByRole("table", { name: "Recent cycles" });
+    expect(runs).toHaveTextContent("Run 7");
+    expect(runs).toHaveTextContent("3 signals");
+    expect(within(runs).getByRole("link", { name: "Run 7" })).toHaveAttribute(
+      "href",
+      "/monitoring?run=7",
+    );
+    expect(screen.getByRole("region", { name: "Database" })).toHaveTextContent(
+      "OK",
+    );
+  });
 
-  it('gives times in Pakistan time', async () => {
-    asAdmin({ status: 200, body: overview() })
-    renderWithQuery(<MonitoringPage />)
+  it("gives times in Pakistan time", async () => {
+    asAdmin({ status: 200, body: overview() });
+    renderWithQuery(<MonitoringPage />);
 
-    const schedule = await screen.findByRole('region', { name: 'Schedule' })
-    expect(schedule).toHaveTextContent('Next cycle 4 Dec, 15:00 PKT')
-  })
+    const schedule = await screen.findByRole("region", { name: "Schedule" });
+    expect(schedule).toHaveTextContent("Next cycle 4 Dec, 15:00 PKT");
+  });
 
-  it('names a failing cycle and its error', async () => {
-    const failed = { ...RUN, id: 8, status: 'failed' as const, error: 'Open-Meteo answered 503' }
+  it("names a failing cycle and its error", async () => {
+    const failed = {
+      ...RUN,
+      id: 8,
+      status: "failed" as const,
+      error: "Open-Meteo answered 503",
+    };
     asAdmin({
       status: 200,
       body: overview({
         cycles: {
-          status: 'failing',
-          summary: 'Open-Meteo answered 503',
+          status: "failing",
+          summary: "Open-Meteo answered 503",
           last_run: failed,
           last_success_at: RUN.finished_at,
           failures_last_24h: 1,
           recent: [failed, RUN],
         },
       }),
-    })
-    renderWithQuery(<MonitoringPage />)
+    });
+    renderWithQuery(<MonitoringPage />);
 
-    const cycles = await screen.findByRole('region', { name: 'Cycles' })
-    expect(cycles).toHaveTextContent('Failing')
-    expect(cycles).toHaveTextContent('Open-Meteo answered 503')
-    expect(cycles).toHaveTextContent('1 failure in the last 24 hours')
-  })
+    const cycles = await screen.findByRole("region", { name: "Cycles" });
+    expect(cycles).toHaveTextContent("Failing");
+    expect(cycles).toHaveTextContent("Open-Meteo answered 503");
+    expect(cycles).toHaveTextContent("1 failure in the last 24 hours");
+  });
 
-  it('offers to load the overview again when it fails', async () => {
-    let failing = true
+  it("offers to load the overview again when it fails", async () => {
+    let failing = true;
     fakeApi({
-      'GET /api/auth/me': { status: 200, body: ADMIN },
-      'GET /api/monitoring/overview': () =>
+      "GET /api/auth/me": { status: 200, body: ADMIN },
+      "GET /api/monitoring/overview": () =>
         failing ? { status: 500 } : { status: 200, body: overview() },
-    })
-    renderWithQuery(<MonitoringPage />)
+    });
+    renderWithQuery(<MonitoringPage />);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded')
-    failing = false
-    await userEvent.click(screen.getByRole('button', { name: 'Load again' }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "could not be loaded",
+    );
+    failing = false;
+    await userEvent.click(screen.getByRole("button", { name: "Load again" }));
 
-    expect(await screen.findByRole('region', { name: 'Cycles' })).toBeInTheDocument()
-  })
-})
+    expect(
+      await screen.findByRole("region", { name: "Cycles" }),
+    ).toBeInTheDocument();
+  });
+});
 
-describe('MonitoringPage inference', () => {
-  it('keeps request and token rates apart and says what usage is missing', async () => {
-    const attempt = { kind: 'first', status_code: 200, duration_ms: 900, prompt_tokens: null }
+describe("MonitoringPage inference", () => {
+  it("keeps request and token rates apart and says what usage is missing", async () => {
+    const attempt = {
+      kind: "first",
+      status_code: 200,
+      duration_ms: 900,
+      prompt_tokens: null,
+    };
     asAdmin(
       { status: 200, body: overview() },
       {
         status: 200,
         body: {
           ...NO_CALLS,
-          status: 'ok',
+          status: "ok",
           calls: 1,
           failed_calls: 0,
           attempts: 2,
@@ -189,30 +215,108 @@ describe('MonitoringPage inference', () => {
           recent: [
             {
               id: 1,
-              at: '2026-12-04T09:00:00Z',
+              at: "2026-12-04T09:00:00Z",
               run_id: 7,
-              node: 'write_urdu',
-              district_id: 'lahore',
-              provider: 'lm_studio',
-              model: 'qwen',
-              outcome: 'ok',
+              node: "write_urdu",
+              district_id: "lahore",
+              provider: "lm_studio",
+              model: "qwen",
+              outcome: "ok",
               latency_ms: 1800,
               slot_wait_ms: 0,
               attempts: [
-                { ...attempt, outcome: 'ok', completion_tokens: null },
-                { ...attempt, kind: 'repair', outcome: 'ok', completion_tokens: 20 },
+                { ...attempt, outcome: "ok", completion_tokens: null },
+                {
+                  ...attempt,
+                  kind: "repair",
+                  outcome: "ok",
+                  completion_tokens: 20,
+                },
               ],
             },
           ],
         },
       },
-    )
-    renderWithQuery(<MonitoringPage />)
+    );
+    renderWithQuery(<MonitoringPage />);
 
-    const section = await screen.findByRole('region', { name: 'Inference' })
-    expect(await within(section).findByText('0.50')).toBeInTheDocument()
-    expect(within(section).getByText('4.2')).toBeInTheDocument()
-    expect(within(section).getByText('Usage reported for 1 of 2 requests')).toBeInTheDocument()
-    expect(within(section).getByText(/unknown output tokens/)).toBeInTheDocument()
-  })
-})
+    const section = await screen.findByRole("region", { name: "Inference" });
+    expect(await within(section).findByText("0.50")).toBeInTheDocument();
+    expect(within(section).getByText("4.2")).toBeInTheDocument();
+    expect(
+      within(section).getByText("Usage reported for 1 of 2 requests"),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByText(/unknown output tokens/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("MonitoringPage sources", () => {
+  it("labels estimated use apart from confirmed and unknown sizes as unknown", async () => {
+    fakeApi({
+      "GET /api/monitoring/llm": { status: 200, body: NO_CALLS },
+      "GET /api/auth/me": { status: 200, body: ADMIN },
+      "GET /api/monitoring/overview": { status: 200, body: overview() },
+      "GET /api/monitoring/providers": {
+        status: 200,
+        body: {
+          status: "ok",
+          checked_at: "2026-12-04T09:30:00Z",
+          window_hours: 24,
+          attempts: 3,
+          operations: 1,
+          retries: 2,
+          failed_attempts: 2,
+          network_errors: 1,
+          rate_limited: 1,
+          server_errors: 0,
+          estimated_weighted_calls: 150,
+          confirmed_weighted_calls: null,
+          attempts_with_bytes: 1,
+          response_bytes: 1000,
+          bytes_per_second: 0.012,
+          quota: {
+            level: "ok",
+            projected_month_end: 4500,
+            windows: [{ name: "hour", used: 150, limit: 5000, level: "ok" }],
+          },
+          recent: [
+            {
+              id: 1,
+              at: "2026-12-04T09:00:00Z",
+              source: "open-meteo-forecast",
+              endpoint: "https://weather.test",
+              caller: "worker",
+              run_id: 7,
+              attempt: 2,
+              location_count: 50,
+              outcome: "http_error",
+              status_code: 429,
+              latency_ms: 80,
+              response_bytes: null,
+              weighted_calls_estimate: 50,
+              error: null,
+            },
+          ],
+        },
+      },
+    });
+    renderWithQuery(<MonitoringPage />);
+
+    const section = await screen.findByRole("region", { name: "Sources" });
+    expect(
+      await within(section).findByText("150 estimated"),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByText("Confirmed: Unavailable"),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByText("Size recorded for 1 of 3 attempts"),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByText(/attempt 2 · http error \(HTTP 429\)/),
+    ).toBeInTheDocument();
+    expect(within(section).getByText(/hour: 150 of 5,000/)).toBeInTheDocument();
+  });
+});
