@@ -44,7 +44,7 @@ services:
         - CMD
         - python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)"
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/ready', timeout=4)"
       interval: 3s
       timeout: 5s
       retries: 20
@@ -53,6 +53,8 @@ services:
   worker:
     build: ./backend
     command: ["python", "-m", "ews.cycles.worker"]
+    # Allow the worker's 20s shutdown deadline to expire before Docker kills it.
+    stop_grace_period: 30s
     environment:
       EWS_DATABASE_URL: postgresql+asyncpg://ews:ews@db:5432/ews
       # Minutes between cycles, on boundaries from midnight UTC; 0 turns it off

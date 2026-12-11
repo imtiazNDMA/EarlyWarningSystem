@@ -1,4 +1,4 @@
-"""Health endpoint for monitoring and container orchestration."""
+"""Health endpoints for monitoring and container orchestration."""
 
 import asyncio
 import datetime as dt
@@ -24,6 +24,14 @@ class CheckResult(BaseModel):
 
     status: Literal["pass", "fail"]
     message: str
+
+
+class LivenessResponse(BaseModel):
+    status: Literal["alive"] = "alive"
+
+
+class ReadinessResponse(BaseModel):
+    status: Literal["ready", "not_ready"]
 
 
 class CycleStatsOut(BaseModel):
@@ -73,6 +81,27 @@ async def check_llm(gateway: LLMGateway, timeout_seconds: float) -> CheckResult:
     )
 
 
+@router.get("/health/live")
+async def liveness() -> LivenessResponse:
+    """Confirm the API can serve requests without consulting dependencies."""
+    return LivenessResponse()
+
+
+@router.get(
+    "/health/ready",
+    responses={status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ReadinessResponse}},
+)
+async def readiness(
+    session: SessionDep, settings: SettingsDep, response: Response
+) -> ReadinessResponse:
+    """Confirm the API can reach its required database."""
+    database = await check_database(session, settings.health_check_timeout_seconds)
+    if database.status == "fail":
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return ReadinessResponse(status="not_ready")
+    return ReadinessResponse(status="ready")
+
+
 @router.get(
     "/health",
     responses={status.HTTP_503_SERVICE_UNAVAILABLE: {"model": HealthResponse}},
@@ -90,7 +119,7 @@ async def health(
     )
     checks = {"database": database, "llm": llm}
     # Without a model, ingestion and screening still run, so only the database
-    # decides the overall status; the container health check relies on this
+    # decides the overall status
     healthy = database.status == "pass"
     if not healthy:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE

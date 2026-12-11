@@ -100,7 +100,9 @@ docker compose up --build -d
 - **Dashboard:** <http://localhost:5173>
 - **Reviewer queue:** <http://localhost:5173/#/review>
 - **OpenAPI docs:** <http://localhost:8000/docs>
-- **Health and cycle status:** <http://localhost:8000/api/health>
+- **Health diagnostics and cycle status:** <http://localhost:8000/api/health>
+- **Liveness (API only):** <http://localhost:8000/api/health/live>
+- **Readiness (requires PostgreSQL):** <http://localhost:8000/api/health/ready>
 
 To run a one-off monitoring cycle and create a local reviewer account:
 

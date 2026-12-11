@@ -96,6 +96,8 @@ async def run_cycle(
     rules: Sequence[HazardRule] | None = None,
     gateway: LLMGateway | None = None,
     checkpointer: BaseCheckpointSaver[str] | None = None,
+    *,
+    shutdown: asyncio.Event | None = None,
 ) -> Run:
     """Fetch forecasts for every district, screen them and bring alerts up to date.
 
@@ -116,6 +118,7 @@ async def run_cycle(
             screening alone
         checkpointer: Where the graph saves its progress; defaults to memory
             that lasts as long as the run
+        shutdown: Worker stop signal; interrupts graph work, not run bookkeeping
 
     Returns:
         The finished run, succeeded or failed
@@ -144,29 +147,42 @@ async def run_cycle(
     )
 
     with bound_run_id(run_id):
-        await recorder.emit("run_started", trigger=trigger)
-        usage = await quota_status(
-            session, dt.datetime.now(dt.UTC), QuotaLimits.from_settings(settings)
-        )
-        if usage.level != "ok":
-            logger.warning(
-                "Starting run %s with source quota at %s", run_id, usage.level
-            )
-            await recorder.emit(
-                "quota_warning",
-                level=usage.level,
-                windows=[w.name for w in usage.windows if w.level != "ok"],
-            )
         deadline = asyncio.timeout(settings.cycle_timeout_minutes * 60)
+        shutdown_deadline = asyncio.timeout(None)
         try:
-            graph = cycle.graph(checkpointer or InMemorySaver())
-            async with deadline:
-                state = cast(
-                    CycleState,
-                    await graph.ainvoke(
-                        {}, {"configurable": {"thread_id": str(run_id)}}
-                    ),
+            await recorder.emit("run_started", trigger=trigger)
+            usage = await quota_status(
+                session, dt.datetime.now(dt.UTC), QuotaLimits.from_settings(settings)
+            )
+            if usage.level != "ok":
+                logger.warning(
+                    "Starting run %s with source quota at %s", run_id, usage.level
                 )
+                await recorder.emit(
+                    "quota_warning",
+                    level=usage.level,
+                    windows=[w.name for w in usage.windows if w.level != "ok"],
+                )
+            graph = cycle.graph(checkpointer or InMemorySaver())
+            async with deadline, shutdown_deadline:
+                # Let the initial and terminal commits finish without interruption.
+                stop = (
+                    asyncio.create_task(
+                        _interrupt_on_shutdown(shutdown, shutdown_deadline)
+                    )
+                    if shutdown is not None
+                    else None
+                )
+                try:
+                    state = cast(
+                        CycleState,
+                        await graph.ainvoke(
+                            {}, {"configurable": {"thread_id": str(run_id)}}
+                        ),
+                    )
+                finally:
+                    if stop is not None:
+                        stop.cancel()
         except SourceError as error:
             await session.rollback()
             logger.exception("Run failed")
@@ -174,9 +190,15 @@ async def run_cycle(
             return await _finish(session, recorder, run_id, "failed", error=str(error))
         except Exception as error:
             await session.rollback()
-            # Only the cycle's own deadline counts; an inner timeout is a bug
-            if isinstance(error, TimeoutError) and deadline.expired():
-                message = f"timed out after {settings.cycle_timeout_minutes:g} minutes"
+            # An upstream TimeoutError is not a cycle deadline.
+            if isinstance(error, TimeoutError) and (
+                shutdown_deadline.expired() or deadline.expired()
+            ):
+                message = (
+                    "interrupted by worker shutdown"
+                    if shutdown_deadline.expired()
+                    else f"timed out after {settings.cycle_timeout_minutes:g} minutes"
+                )
                 logger.error("Run %s", message)
                 await recorder.emit("error", message=message)
                 return await _finish(session, recorder, run_id, "failed", error=message)
@@ -196,6 +218,13 @@ async def run_cycle(
             district_count=state["district_count"],
             signal_count=state["signal_count"],
         )
+
+
+async def _interrupt_on_shutdown(
+    shutdown: asyncio.Event, deadline: asyncio.Timeout
+) -> None:
+    await shutdown.wait()
+    deadline.reschedule(asyncio.get_running_loop().time())
 
 
 class _Cycle:

@@ -4,18 +4,63 @@ import datetime as dt
 from collections.abc import AsyncIterator
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.pool import NullPool
 
+from ews.api.app import create_app
 from ews.api.dependencies import get_llm_gateway, get_session
 from ews.core.db import create_engine
+from ews.core.settings import Settings
 from ews.cycles.models import Run
 from tests.conftest import Model, llm_gateway_answering
 
 # Nothing listens on port 1, so connections are refused immediately
 UNREACHABLE_DATABASE_URL = "postgresql+asyncpg://ews:ews@127.0.0.1:1/ews"
+
+
+class TestProbes:
+    async def test_liveness_does_not_resolve_dependency_checks(self) -> None:
+        app = create_app(Settings(_env_file=None))
+
+        def unexpected_dependency() -> None:
+            pytest.fail("Liveness must not resolve a database or model dependency")
+
+        app.dependency_overrides[get_session] = unexpected_dependency
+        app.dependency_overrides[get_llm_gateway] = unexpected_dependency
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            response = await client.get("/api/health/live")
+
+        assert response.status_code == 200
+        assert response.json() == {"status": "alive"}
+
+    @pytest.mark.parametrize("database_up", [True, False])
+    async def test_readiness_requires_only_the_database(
+        self, database_up: bool
+    ) -> None:
+        app = create_app(Settings(_env_file=None))
+
+        class Database:
+            async def execute(self, _query: object) -> None:
+                if not database_up:
+                    raise OSError("database unreachable")
+
+        def unexpected_model() -> None:
+            pytest.fail("Readiness must not resolve the model dependency")
+
+        app.dependency_overrides[get_session] = Database
+        app.dependency_overrides[get_llm_gateway] = unexpected_model
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            response = await client.get("/api/health/ready")
+
+        assert response.status_code == (200 if database_up else 503)
+        assert response.json() == {"status": "ready" if database_up else "not_ready"}
 
 
 class TestHealth:
