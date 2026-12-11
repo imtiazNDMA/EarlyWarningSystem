@@ -3,7 +3,7 @@
   "scenario_set": "rules-baseline-v1",
   "scenarios_sha256": "d61f3fc89525511ad77f254e187d4697a63761fadb1c5ff06a6722b35536ae53",
   "rules_sha256": "eb40f0dc1eae91d6f048ab3705f78f642883616b51f724dc18601d439adb7049",
-  "prompts_sha256": "b98d8d5e46ba1804f6273284c2a563762e948f57498002f1783e2ce25e875054",
+  "prompts_sha256": "13eb97ff4f450c58b6c703d4a87aae36a78d7210203d6b24b9c8a74a5ccacacf",
   "scenario_count": 14,
   "district_count": 14,
   "expected_hazards": 14,

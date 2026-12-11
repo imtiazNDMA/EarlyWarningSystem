@@ -25,24 +25,16 @@ SEVERITY_TERMS_UR: dict[Level, str] = {
 # Weather terms by their English names, for the writer's prompt
 WEATHER_TERMS_UR = {
     "rain": "بارش",
-    "thunderstorm": "گرج چمک",
     "snow": "برفباری",
     "winds": "ہوائیں",
     "heatwave": "گرمی کی لہر",
     "temperature": "درجہ حرارت",
     "air quality": "ہوا کا معیار",
     "smog": "سموگ",
-    "haze": "دھندلاہٹ",
-    "fog": "دھند",
-    "cloudy": "ابر آلود",
-    "overcast": "مکمل ابر آلود",
-    "clear sky": "مطلع صاف",
 }
 
 # English weather words written out in Urdu letters -> the term to use instead
 TRANSLITERATIONS = {
-    "تھنڈر اسٹورم": "گرج چمک",
-    "تھنڈرسٹورم": "گرج چمک",
     "رین": "بارش",
     "رین فال": "بارش",
     "اسنو": "برفباری",

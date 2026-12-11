@@ -17,7 +17,7 @@ from ews.llm.gateway import LLMError, LLMGateway, LLMOutputError, Message
 
 logger = logging.getLogger(__name__)
 
-PROMPT_VERSION = "urdu-v1"
+PROMPT_VERSION = "urdu-v2"
 
 _GLOSSARY = "\n".join(
     f"- {english}: {urdu}"
@@ -36,9 +36,10 @@ Rules:
 dates as day and month, such as 9 اکتوبر.
 - Write in Urdu script, place names included. Latin letters are allowed only in \
 units such as mm, °C and km/h.
-- Use the given terms for the hazard and the severity, and no other severity word.
+- Name only the assessed hazard and severity using the given terms. Do not infer \
+secondary hazards or local impacts.
 - Use the glossary's terms. Never spell an English weather word in Urdu letters, \
-such as اوورکاسٹ or تھنڈر اسٹورم.
+such as رین for بارش.
 
 Glossary:
 {_GLOSSARY}"""
