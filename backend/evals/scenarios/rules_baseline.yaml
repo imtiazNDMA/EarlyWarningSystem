@@ -45,7 +45,13 @@ scenarios:
               <<: *calm_daily
               precipitation_sum: [67]
         expected:
-          - {hazard: heavy_rain, severity: moderate, required_tools: [get_forecast]}
+          - hazard: heavy_rain
+            severity: moderate
+            required_tools: [get_forecast]
+            model_english:
+              headline: Moderate heavy rain alert for Lahore
+              body: Rainfall could reach 300 mm on 8 October.
+              instructions: Avoid low-lying areas and stream crossings.
 
   - id: rain-severe-boundary
     districts:
@@ -57,7 +63,17 @@ scenarios:
               <<: *calm_daily
               precipitation_sum: [120]
         expected:
-          - {hazard: heavy_rain, severity: severe, required_tools: [get_forecast]}
+          - hazard: heavy_rain
+            severity: severe
+            required_tools: [get_forecast]
+            model_english:
+              headline: Severe heavy rain alert for Lahore
+              body: Rainfall is forecast to peak at 120 mm on 8 October.
+              instructions: Avoid low-lying areas and stream crossings.
+            model_urdu:
+              headline: لاہور کے لیے شدید بارش کا انتباہ
+              body: 8 اکتوبر کو بارش 120 ملی میٹر تک پہنچنے کی پیش گوئی ہے۔
+              instructions: نشیبی علاقوں اور ندی نالوں سے دور رہیں۔
 
   - id: rain-extreme-boundary
     districts:

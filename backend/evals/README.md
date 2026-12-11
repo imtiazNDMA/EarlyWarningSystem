@@ -4,7 +4,40 @@
 and severity outcomes. The runner calls the production source parsers, packaged
 thresholds and deterministic screening rules without using the network or database.
 
-Run the eval scenarios on demand:
+## CI gate
+
+From `backend/` after `uv sync --frozen`, run the same gate as CI:
+
+```bash
+uv run --offline --no-sync python -m ews.evals.runner --replay-model \
+  --baseline evals/reports/recorded-model-v1.json --output eval-results.json
+```
+
+CI uploads `eval-results` on both pass and regression. The gate compares the seven
+rates against the checked-in report with an absolute tolerance of 0.02 (two percentage
+points), allowing increases except for hold rate, where lower is better. Undefined
+scores or reduced reply coverage fail rather than quietly skipping the comparison.
+
+`model_english` and `model_urdu` are frozen, scripted model replies adapted from the
+drafting test fixtures: one grounded bilingual example and one English reply with an
+invented number. Replay scores the structured replies with the production verifiers;
+it does not make model calls or replay revisions. The 50% hold rate is intentional for
+this fixture mix. Changes to either writing system prompt or the scenario file require
+review because frozen replies cannot measure a new prompt's output.
+
+Change the baseline, tolerance, or fixtures only through code review. For an intentional
+change, rerun the command without `--baseline`, review the resulting score, coverage
+and hash diffs, and update the baseline JSON explicitly, preserving the tolerance
+unless its change is separately justified. CI never rewrites the baseline.
+
+To reproduce a threshold regression locally, temporarily raise the national heavy-rain
+moderate threshold in `src/ews/screening/data/thresholds.yaml` from 50 to 70. Repeat
+the gate command unchanged: it should write the JSON but exit 1 with recall 0.90
+(baseline 1.00). Restore the threshold afterward.
+
+## Rules-only comparison
+
+Run the eval tests on demand:
 
 ```bash
 uv run pytest -m eval
