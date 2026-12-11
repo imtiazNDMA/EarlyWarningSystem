@@ -2,19 +2,23 @@
 
 import asyncio
 import datetime as dt
+import signal
 
 import httpx
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.core.settings import Settings
+from ews.cycles import worker
 from ews.cycles.events import RunEventLog, SessionFactory
-from ews.cycles.models import Run
+from ews.cycles.models import Run, RunEvent
 from ews.cycles.schedule import fail_interrupted_runs, next_cycle_at
 from ews.cycles.service import list_runs, run_cycle
 from ews.cycles.worker import run_scheduled_cycle
+from ews.sources.models import SourceSnapshot
 from ews.sources.open_meteo import OpenMeteoForecastClient
 from ews.sources.open_meteo_air_quality import OpenMeteoAirQualityClient
 from tests.conftest import CALM_AIR_QUALITY, Upstream
@@ -183,6 +187,52 @@ class TestRunScheduledCycle:
         assert run.status == "succeeded"
         statuses = [r.status for r in await list_runs(db_session, limit=2)]
         assert statuses == ["succeeded", "failed"]
+
+
+async def test_sigterm_during_a_cycle_rolls_back_and_fails_the_run(
+    db_session: AsyncSession,
+    open_session: SessionFactory,
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    weather = Upstream()
+
+    async def send(
+        _http: httpx.AsyncClient, request: httpx.Request, **_kwargs: object
+    ) -> httpx.Response:
+        if request.url.host == "weather.test":
+            return weather.handle(request)
+        assert request.url.host == "air.test"
+        # Forecast data has already been written in the run's open transaction.
+        signal.raise_signal(signal.SIGTERM)
+        await asyncio.Future[None]()
+        pytest.fail("The stalled request should have been cancelled")
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    monkeypatch.setattr(worker, "create_session_factory", lambda _engine: open_session)
+    monkeypatch.setattr(worker, "next_cycle_at", lambda now, _interval: now)
+    settings = Settings(
+        _env_file=None,
+        database_url=database_url,
+        open_meteo_forecast_url="https://weather.test",
+        open_meteo_air_quality_url="https://air.test",
+    )
+
+    async with asyncio.timeout(5):
+        await worker._run_worker(settings)
+
+    [run] = await list_runs(db_session, limit=2)
+    assert run.trigger == "scheduled"
+    assert run.status == "failed"
+    assert run.finished_at is not None
+    assert run.error == "interrupted by worker shutdown"
+    assert await db_session.scalar(select(SourceSnapshot.id)) is None
+    last_event = await db_session.scalar(
+        select(RunEvent).where(RunEvent.run_id == run.id).order_by(RunEvent.seq.desc())
+    )
+    assert last_event is not None
+    assert last_event.type == "run_finished"
+    assert last_event.payload["status"] == "failed"
 
 
 class TestScheduleEndpoint:

@@ -50,7 +50,7 @@ echo Waiting for the app at %APP_URL% ...
 set /a WAITED=0
 
 :wait_for_app
-curl -s -f -o nul "%APP_URL%/api/health"
+curl -s -f -o nul "%APP_URL%/api/health/ready"
 if not errorlevel 1 goto app_ready
 timeout /t 2 /nobreak >nul
 set /a WAITED+=2

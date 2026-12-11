@@ -7,6 +7,7 @@ the one-running-cycle index keeps a scheduled cycle and a manual one apart.
 import asyncio
 import datetime as dt
 import logging
+import signal
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +26,7 @@ from ews.sources.quota import QuotaLimits
 from ews.sources.usage import ApiRequestLog
 
 logger = logging.getLogger(__name__)
+SHUTDOWN_TIMEOUT_SECONDS = 20
 
 
 async def run_scheduled_cycle(
@@ -35,6 +37,8 @@ async def run_scheduled_cycle(
     events: RunEventLog,
     gateway: LLMGateway | None,
     now: dt.datetime,
+    *,
+    shutdown: asyncio.Event | None = None,
 ) -> Run | None:
     """Fail runs a dead process left behind, then run one scheduled cycle.
 
@@ -46,6 +50,8 @@ async def run_scheduled_cycle(
     )
     if interrupted:
         logger.warning("Failed %s interrupted run(s)", interrupted)
+    if shutdown is not None and shutdown.is_set():
+        return None
     try:
         return await run_cycle(
             session,
@@ -55,13 +61,14 @@ async def run_scheduled_cycle(
             trigger="scheduled",
             events=events,
             gateway=gateway,
+            shutdown=shutdown,
         )
     except CycleAlreadyRunningError:
         logger.info("Scheduled cycle skipped: another cycle is running")
         return None
 
 
-async def _serve(settings: Settings) -> None:
+async def _serve(settings: Settings, shutdown: asyncio.Event) -> None:
     """Run cycles at every boundary until the process is stopped."""
     engine = create_engine(settings.database_url)
     open_session = create_session_factory(engine)
@@ -79,13 +86,18 @@ async def _serve(settings: Settings) -> None:
                 http, settings.open_meteo_air_quality_url, log=requests
             )
             gateway = LLMGateway.from_settings(settings, http)
-            while True:
+            while not shutdown.is_set():
                 now = dt.datetime.now(dt.UTC)
                 due = next_cycle_at(now, settings.cycle_interval_minutes)
                 if due is None:
                     return
                 logger.info("Next cycle at %s", due.isoformat())
-                await asyncio.sleep((due - now).total_seconds())
+                try:
+                    await asyncio.wait_for(shutdown.wait(), (due - now).total_seconds())
+                except TimeoutError:
+                    pass
+                if shutdown.is_set():
+                    return
                 try:
                     async with open_session() as session:
                         await run_scheduled_cycle(
@@ -96,6 +108,7 @@ async def _serve(settings: Settings) -> None:
                             RunEventLog(open_session),
                             gateway,
                             dt.datetime.now(dt.UTC),
+                            shutdown=shutdown,
                         )
                 except Exception:
                     # The run is already recorded as failed; keep the schedule
@@ -104,10 +117,30 @@ async def _serve(settings: Settings) -> None:
         await engine.dispose()
 
 
+async def _run_worker(settings: Settings) -> None:
+    loop = asyncio.get_running_loop()
+    shutdown = asyncio.Event()
+    async with asyncio.timeout(None) as deadline:
+
+        def stop() -> None:
+            if not shutdown.is_set():
+                deadline.reschedule(loop.time() + SHUTDOWN_TIMEOUT_SECONDS)
+                shutdown.set()
+
+        previous = signal.signal(
+            signal.SIGTERM, lambda *_: loop.call_soon_threadsafe(stop)
+        )
+        try:
+            await _serve(settings, shutdown)
+        finally:
+            shutdown.set()  # Ignore a signal callback already queued as we exit.
+            signal.signal(signal.SIGTERM, previous)
+
+
 if __name__ == "__main__":
     settings = get_settings()
     configure_logging(settings.log_level)
     if settings.cycle_interval_minutes == 0:
         logger.info("Scheduling is off (EWS_CYCLE_INTERVAL_MINUTES=0)")
     else:
-        asyncio.run(_serve(settings))
+        asyncio.run(_run_worker(settings))
