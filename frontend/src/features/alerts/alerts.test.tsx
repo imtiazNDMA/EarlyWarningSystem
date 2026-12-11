@@ -32,6 +32,7 @@ function alert(overrides: Partial<Alert> = {}): Alert {
     forecast_issued_at: '2026-10-08T09:00:00Z',
     effective_at: null,
     version: 1,
+    threshold_version: 1,
     headline_en: 'Severe heavy rain alert for Lahore',
     body_en: 'Heavy rain peaks at 120 mm on 9 October.',
     instructions_en: 'Avoid low-lying areas.',

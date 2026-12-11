@@ -60,6 +60,8 @@ class AlertOut(BaseModel):
     effective_at: dt.datetime | None
     # 1 for the first alert for a district and hazard, one more per replacement
     version: int
+    # Version of the threshold rules that screened it; null on older alerts
+    threshold_version: int | None
     headline_en: str
     body_en: str
     instructions_en: str
@@ -95,6 +97,7 @@ class AlertOut(BaseModel):
             "forecast_issued_at": alert.forecast_issued_at,
             "effective_at": alert.effective_at,
             "version": alert.version,
+            "threshold_version": alert.threshold_version,
             "headline_en": alert.headline_en,
             "body_en": alert.body_en,
             "instructions_en": alert.instructions_en,

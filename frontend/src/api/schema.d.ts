@@ -671,6 +671,8 @@ export interface components {
             superseded_by_id: number | null;
             /** Supersedes Id */
             supersedes_id: number | null;
+            /** Threshold Version */
+            threshold_version: number | null;
             /**
              * Urgency
              * @enum {string}
@@ -762,6 +764,8 @@ export interface components {
             status: "pending_review" | "revision_requested" | "rejected" | "held" | "active" | "superseded" | "cancelled" | "expired";
             /** Supersedes Id */
             supersedes_id: number | null;
+            /** Threshold Version */
+            threshold_version: number | null;
             /**
              * Urgency
              * @enum {string}
@@ -1082,6 +1086,8 @@ export interface components {
             superseded_by_id: number | null;
             /** Supersedes Id */
             supersedes_id: number | null;
+            /** Threshold Version */
+            threshold_version: number | null;
             /**
              * Urgency
              * @enum {string}

@@ -56,6 +56,8 @@ class Alert(Base):
     effective_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     # 1 for the first alert for a district and hazard, one more for each replacement
     version: Mapped[int] = mapped_column(Integer)
+    # Version of thresholds.yaml that screened it; null before versions were kept
+    threshold_version: Mapped[int | None] = mapped_column(Integer)
     headline_en: Mapped[str] = mapped_column(Text)
     body_en: Mapped[str] = mapped_column(Text)
     instructions_en: Mapped[str] = mapped_column(Text)
