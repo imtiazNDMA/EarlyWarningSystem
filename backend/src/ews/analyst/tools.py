@@ -140,11 +140,9 @@ class Toolbox:
             items=len(data) if isinstance(data, list) else 1,
             snapshot_ids=tuple(
                 entry["snapshot_id"]
-                for entry in data
-                if isinstance(entry, dict) and "snapshot_id" in entry
-            )
-            if isinstance(data, list)
-            else (),
+                for entry in (data if isinstance(data, list) else [data])
+                if isinstance(entry, dict) and entry.get("snapshot_id") is not None
+            ),
         )
 
     async def _forecast(self, arguments: GetForecast) -> object:

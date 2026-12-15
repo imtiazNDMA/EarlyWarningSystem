@@ -315,6 +315,8 @@ describe('MonitoringPage evaluations', () => {
     expected_severity: 'orange',
     predicted_severity: null,
     wording_ok: null,
+    stage: null,
+    evidence_ids: [],
   }
   const passedCase = {
     ...failedCase,
@@ -362,5 +364,66 @@ describe('MonitoringPage evaluations', () => {
     expect(
       await within(section).findByText(/No evaluation report has been imported/),
     ).toBeInTheDocument()
+  })
+})
+
+describe('MonitoringPage analyst behaviour evaluations', () => {
+  it('shows the failing stage, reason and evidence ids of a case', async () => {
+    const report = {
+      id: 4,
+      system: 'analyst-behaviour',
+      scope: 'Replays scripted analyst turns. It is not a live model.',
+      scenario_set: 'analyst-behaviour-v1',
+      scenarios_sha256: 'a'.repeat(64),
+      rules_sha256: 'b'.repeat(64),
+      prompts_sha256: null,
+      imported_at: '2026-12-15T09:00:00Z',
+      scenario_count: 15,
+      district_count: 1,
+      expected_hazards: 0,
+      predicted_hazards: 0,
+      true_positives: 0,
+      texts_checked: 0,
+      urdu_texts_checked: 0,
+      hazard_precision: null,
+      hazard_recall: null,
+      severity_accuracy: null,
+      groundedness: null,
+      hold_rate: null,
+      urdu_glossary_compliance: null,
+      urdu_equivalence: null,
+      cases_total: 15,
+      cases_failed: 1,
+    }
+    const leak = {
+      id: 30,
+      scenario_id: 'regress-reads-another-districts-forecast',
+      district_id: 'lahore',
+      hazard: 'heavy_rain',
+      verdict: 'fail' as const,
+      reason: 'out_of_scope_evidence' as const,
+      expected_severity: 'severe',
+      predicted_severity: 'severe',
+      wording_ok: null,
+      stage: 'district_scope',
+      evidence_ids: [6],
+    }
+    fakeApi({
+      'GET /api/monitoring/llm': { status: 200, body: NO_CALLS },
+      'GET /api/auth/me': { status: 200, body: ADMIN },
+      'GET /api/monitoring/overview': { status: 200, body: overview() },
+      'GET /api/monitoring/evals': { status: 200, body: [report] },
+      'GET /api/monitoring/evals/4': { status: 200, body: { report, cases: [leak] } },
+    })
+    renderWithQuery(<MonitoringPage />)
+
+    const section = await screen.findByRole('region', { name: 'Evaluations' })
+    expect(await within(section).findByText('14 of 15')).toBeInTheDocument()
+    expect(within(section).queryByText('Hazards found')).not.toBeInTheDocument()
+    await userEvent.click(
+      await within(section).findByText(/regress-reads-another-districts-forecast · district scope/),
+    )
+    expect(within(section).getByText('Evidence from another district was read')).toBeInTheDocument()
+    expect(within(section).getByText('evidence ids 6')).toBeInTheDocument()
   })
 })

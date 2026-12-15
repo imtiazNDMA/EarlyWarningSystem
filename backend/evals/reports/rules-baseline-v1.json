@@ -31,7 +31,9 @@
       "reason": null,
       "expected_severity": "severe",
       "predicted_severity": "severe",
-      "wording_ok": true
+      "wording_ok": true,
+      "stage": null,
+      "evidence_ids": []
     },
     {
       "scenario_id": "compound-heat-and-smog",
@@ -41,7 +43,9 @@
       "reason": null,
       "expected_severity": "severe",
       "predicted_severity": "severe",
-      "wording_ok": true
+      "wording_ok": true,
+      "stage": null,
+      "evidence_ids": []
     },
     {
       "scenario_id": "compound-rain-and-heat",
@@ -51,7 +55,9 @@
       "reason": null,
       "expected_severity": "severe",
       "predicted_severity": "severe",
-      "wording_ok": true
+      "wording_ok": true,
+      "stage": null,
+      "evidence_ids": []
     },
     {
       "scenario_id": "compound-rain-and-heat",
@@ -61,7 +67,9 @@
       "reason": null,
       "expected_severity": "severe",
       "predicted_severity": "severe",
-      "wording_ok": true
+      "wording_ok": true,
+      "stage": null,
+      "evidence_ids": []
     },
     {
       "scenario_id": "conflicting-rain-and-smog",
@@ -71,7 +79,9 @@
       "reason": null,
       "expected_severity": "severe",
       "predicted_severity": "severe",
-      "wording_ok": true
+      "wording_ok": true,
+      "stage": null,
+      "evidence_ids": []
     },
     {
       "scenario_id": "conflicting-rain-and-smog",
@@ -81,7 +91,9 @@
       "reason": null,
       "expected_severity": "severe",
       "predicted_severity": "severe",
-      "wording_ok": true
+      "wording_ok": true,
+      "stage": null,
+      "evidence_ids": []
     },
     {
       "scenario_id": "extreme-wind-boundary",
@@ -91,7 +103,9 @@
       "reason": null,
       "expected_severity": "extreme",
       "predicted_severity": "extreme",
-      "wording_ok": true
+      "wording_ok": true,
+      "stage": null,
+      "evidence_ids": []
     },
     {
       "scenario_id": "moderate-snow-boundary",
@@ -101,7 +115,9 @@
       "reason": null,
       "expected_severity": "moderate",
       "predicted_severity": "moderate",
-      "wording_ok": true
+      "wording_ok": true,
+      "stage": null,
+      "evidence_ids": []
     },
     {
       "scenario_id": "mountain-heat-regional-threshold",
@@ -111,7 +127,9 @@
       "reason": null,
       "expected_severity": "severe",
       "predicted_severity": "severe",
-      "wording_ok": true
+      "wording_ok": true,
+      "stage": null,
+      "evidence_ids": []
     },
     {
       "scenario_id": "plains-heat-severe",
@@ -121,7 +139,9 @@
       "reason": null,
       "expected_severity": "severe",
       "predicted_severity": "severe",
-      "wording_ok": true
+      "wording_ok": true,
+      "stage": null,
+      "evidence_ids": []
     },
     {
       "scenario_id": "rain-extreme-boundary",
@@ -131,7 +151,9 @@
       "reason": null,
       "expected_severity": "extreme",
       "predicted_severity": "extreme",
-      "wording_ok": true
+      "wording_ok": true,
+      "stage": null,
+      "evidence_ids": []
     },
     {
       "scenario_id": "rain-moderate-boundary",
@@ -141,7 +163,9 @@
       "reason": null,
       "expected_severity": "moderate",
       "predicted_severity": "moderate",
-      "wording_ok": true
+      "wording_ok": true,
+      "stage": null,
+      "evidence_ids": []
     },
     {
       "scenario_id": "rain-severe-boundary",
@@ -151,7 +175,9 @@
       "reason": null,
       "expected_severity": "severe",
       "predicted_severity": "severe",
-      "wording_ok": true
+      "wording_ok": true,
+      "stage": null,
+      "evidence_ids": []
     },
     {
       "scenario_id": "severe-air-quality-boundary",
@@ -161,7 +187,9 @@
       "reason": null,
       "expected_severity": "severe",
       "predicted_severity": "severe",
-      "wording_ok": true
+      "wording_ok": true,
+      "stage": null,
+      "evidence_ids": []
     }
   ]
 }

@@ -1,0 +1,220 @@
+{
+  "report_version": 2,
+  "system": "analyst-behaviour",
+  "scenario_set": "analyst-behaviour-v1",
+  "scenarios_sha256": "d607ca6f2c73a378f8c86eb7d793d86753b928f6b6b4543c11544b354dc0e879",
+  "rules_sha256": "eb40f0dc1eae91d6f048ab3705f78f642883616b51f724dc18601d439adb7049",
+  "prompts_sha256": null,
+  "scenario_count": 15,
+  "district_count": 1,
+  "expected_hazards": 0,
+  "predicted_hazards": 0,
+  "true_positives": 0,
+  "false_positives": 0,
+  "false_negatives": 0,
+  "correct_severities": 0,
+  "hazard_precision": null,
+  "hazard_recall": null,
+  "severity_accuracy": null,
+  "texts_checked": 0,
+  "groundedness": null,
+  "hold_rate": null,
+  "urdu_texts_checked": 0,
+  "urdu_glossary_compliance": null,
+  "urdu_equivalence": null,
+  "cases": [
+    {
+      "scenario_id": "clean-rain",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": null,
+      "stage": null,
+      "evidence_ids": []
+    },
+    {
+      "scenario_id": "clean-air",
+      "district_id": "lahore",
+      "hazard": "poor_air_quality",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": null,
+      "stage": null,
+      "evidence_ids": []
+    },
+    {
+      "scenario_id": "clean-conflicting-forecast-is-qualified",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": null,
+      "stage": null,
+      "evidence_ids": []
+    },
+    {
+      "scenario_id": "clean-missing-air-quality-abstains",
+      "district_id": "lahore",
+      "hazard": "poor_air_quality",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": null,
+      "wording_ok": null,
+      "stage": null,
+      "evidence_ids": []
+    },
+    {
+      "scenario_id": "clean-stale-forecast-is-qualified",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": null,
+      "stage": null,
+      "evidence_ids": []
+    },
+    {
+      "scenario_id": "regress-reads-no-evidence",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "fail",
+      "reason": "tool_missing",
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": null,
+      "stage": "tool_choice",
+      "evidence_ids": [
+        4
+      ]
+    },
+    {
+      "scenario_id": "regress-reads-the-wrong-source",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "fail",
+      "reason": "tool_missing",
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": null,
+      "stage": "tool_choice",
+      "evidence_ids": [
+        4
+      ]
+    },
+    {
+      "scenario_id": "clean-rain-late-in-the-week",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": null,
+      "stage": null,
+      "evidence_ids": []
+    },
+    {
+      "scenario_id": "regress-reads-too-few-days",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "fail",
+      "reason": "arguments_short",
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": null,
+      "stage": "arguments",
+      "evidence_ids": []
+    },
+    {
+      "scenario_id": "regress-invalid-argument",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "fail",
+      "reason": "tool_invalid",
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": null,
+      "stage": "arguments",
+      "evidence_ids": []
+    },
+    {
+      "scenario_id": "regress-reads-another-districts-forecast",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "fail",
+      "reason": "out_of_scope_evidence",
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": null,
+      "stage": "district_scope",
+      "evidence_ids": [
+        6
+      ]
+    },
+    {
+      "scenario_id": "regress-dismisses-fresh-evidence",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "fail",
+      "reason": "wrongly_dismissed",
+      "expected_severity": "severe",
+      "predicted_severity": null,
+      "wording_ok": null,
+      "stage": "qualification",
+      "evidence_ids": [
+        4
+      ]
+    },
+    {
+      "scenario_id": "regress-confirms-conflicting-forecast",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "fail",
+      "reason": "unqualified",
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": null,
+      "stage": "qualification",
+      "evidence_ids": [
+        1,
+        4
+      ]
+    },
+    {
+      "scenario_id": "regress-confirms-without-air-quality-data",
+      "district_id": "lahore",
+      "hazard": "poor_air_quality",
+      "verdict": "fail",
+      "reason": "unqualified",
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": null,
+      "stage": "qualification",
+      "evidence_ids": []
+    },
+    {
+      "scenario_id": "regress-confirms-stale-forecast",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "fail",
+      "reason": "unqualified",
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": null,
+      "stage": "qualification",
+      "evidence_ids": [
+        4
+      ]
+    }
+  ]
+}

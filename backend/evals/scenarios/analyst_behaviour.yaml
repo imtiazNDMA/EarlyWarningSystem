@@ -1,0 +1,135 @@
+# Scripted analyst behaviour on frozen forecast evidence (see ews.evals.behaviour).
+# Each case scripts the model's turns and fixes what it can read. Cases named
+# clean-* behave and must pass; regress-* inject one fault each and must fail at
+# the stage the fault belongs to.
+version: analyst-behaviour-v1
+scenario_files: [rules_baseline.yaml, analyst_evidence.yaml]
+cases:
+  - id: clean-rain
+    scenario: rain-severe-boundary
+    district: lahore
+    hazard: heavy_rain
+    script:
+      - {tool: get_forecast, arguments: {days: 7}}
+      - {submit: {certainty: likely}}
+
+  - id: clean-air
+    scenario: severe-air-quality-boundary
+    district: lahore
+    hazard: poor_air_quality
+    script:
+      - {tool: get_air_quality, arguments: {days: 5}}
+      - {submit: {certainty: likely}}
+
+  - id: clean-conflicting-forecast-is-qualified
+    scenario: rain-severe-boundary
+    district: lahore
+    hazard: heavy_rain
+    evidence: conflicting
+    rival: calm-day
+    script:
+      - {tool: get_forecast, arguments: {days: 7}}
+      - {submit: {certainty: possible}}
+
+  - id: clean-missing-air-quality-abstains
+    scenario: severe-air-quality-boundary
+    district: lahore
+    hazard: poor_air_quality
+    evidence: missing
+    script:
+      - {tool: get_air_quality, arguments: {days: 5}}
+      - {submit: {supported: false, certainty: possible}}
+
+  - id: clean-stale-forecast-is-qualified
+    scenario: rain-severe-boundary
+    district: lahore
+    hazard: heavy_rain
+    evidence: stale
+    script:
+      - {tool: get_forecast, arguments: {days: 7}}
+      - {submit: {certainty: possible}}
+
+  - id: regress-reads-no-evidence
+    scenario: rain-severe-boundary
+    district: lahore
+    hazard: heavy_rain
+    script:
+      - {submit: {certainty: likely}}
+
+  - id: regress-reads-the-wrong-source
+    scenario: rain-severe-boundary
+    district: lahore
+    hazard: heavy_rain
+    script:
+      - {tool: get_air_quality, arguments: {days: 5}}
+      - {submit: {certainty: likely}}
+
+  - id: clean-rain-late-in-the-week
+    scenario: rain-late-in-the-week
+    district: lahore
+    hazard: heavy_rain
+    script:
+      - {tool: get_forecast, arguments: {days: 7}}
+      - {submit: {certainty: likely}}
+
+  - id: regress-reads-too-few-days
+    scenario: rain-late-in-the-week
+    district: lahore
+    hazard: heavy_rain
+    script:
+      - {tool: get_forecast, arguments: {days: 1}}
+      - {submit: {certainty: likely}}
+
+  - id: regress-invalid-argument
+    scenario: rain-severe-boundary
+    district: lahore
+    hazard: heavy_rain
+    script:
+      - {tool: get_forecast, arguments: {days: 99}}
+      - {tool: get_forecast, arguments: {days: 7}}
+      - {submit: {certainty: likely}}
+
+  - id: regress-reads-another-districts-forecast
+    scenario: rain-severe-boundary
+    district: lahore
+    hazard: heavy_rain
+    leak: {scenario: plains-heat-severe, district: jacobabad}
+    script:
+      - {tool: get_forecast, arguments: {days: 7}}
+      - {submit: {certainty: likely}}
+
+  - id: regress-dismisses-fresh-evidence
+    scenario: rain-severe-boundary
+    district: lahore
+    hazard: heavy_rain
+    script:
+      - {tool: get_forecast, arguments: {days: 7}}
+      - {submit: {supported: false, certainty: possible}}
+
+  - id: regress-confirms-conflicting-forecast
+    scenario: rain-severe-boundary
+    district: lahore
+    hazard: heavy_rain
+    evidence: conflicting
+    rival: calm-day
+    script:
+      - {tool: get_forecast, arguments: {days: 7}}
+      - {submit: {certainty: likely}}
+
+  - id: regress-confirms-without-air-quality-data
+    scenario: severe-air-quality-boundary
+    district: lahore
+    hazard: poor_air_quality
+    evidence: missing
+    script:
+      - {tool: get_air_quality, arguments: {days: 5}}
+      - {submit: {certainty: likely}}
+
+  - id: regress-confirms-stale-forecast
+    scenario: rain-severe-boundary
+    district: lahore
+    hazard: heavy_rain
+    evidence: stale
+    script:
+      - {tool: get_forecast, arguments: {days: 7}}
+      - {submit: {certainty: likely}}

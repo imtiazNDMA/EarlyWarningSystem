@@ -27,6 +27,11 @@ SCOPES = {
         "Scores the screening rules and the rule-written alert text on frozen "
         "scenarios. It says nothing about a language model."
     ),
+    "analyst-behaviour": (
+        "Replays scripted analyst turns against frozen forecast evidence, through "
+        "the real analyst loop and tools. It checks tool use, evidence and "
+        "qualification, not a live model."
+    ),
     "recorded-model": (
         "Replays recorded model replies against frozen scenarios. It is not a "
         "measurement of the live model."
@@ -74,6 +79,9 @@ class EvalCase(BaseModel):
     expected_severity: str | None
     predicted_severity: str | None
     wording_ok: bool | None
+    # Behaviour reports: the first stage that failed and the snapshot ids it concerns
+    stage: str | None
+    evidence_ids: list[int]
 
 
 class EvalReportDetail(BaseModel):
