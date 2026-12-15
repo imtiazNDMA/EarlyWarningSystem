@@ -121,7 +121,3 @@ From `backend/`, run `uv sync`, then `uv run pytest`, `uv run ruff check .`, and
 
 - [System architecture](docs/planning/ARCHITECTURE_BRIEF.md) · [Fixed agent workflow](docs/adr/0002-fixed-graph-four-model-roles.md) · [Human approval](docs/adr/0003-human-approval-activates-alerts.md) · [Data sources and attribution](docs/sources.md)
 - **Planned:** [Direct ECMWF ingestion pilot](https://github.com/imtiazNDMA/EarlyWarningSystem/issues/119), [operations dashboard](https://github.com/imtiazNDMA/EarlyWarningSystem/issues/145), and [scored analyst replay for tool choice, evidence use, and abstention](https://github.com/imtiazNDMA/EarlyWarningSystem/issues/165).
-
-## License
-
-Confidential - NEOC Internal Use Only.
