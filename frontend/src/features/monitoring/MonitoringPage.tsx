@@ -3,6 +3,7 @@ import { pkt } from '../../lib/pkt'
 import { SignInForm } from '../auth/SignInForm'
 import { canMonitor, useMe } from '../auth/queries'
 import { signedOut } from '../review/queries'
+import { EvalsSection } from './EvalsSection'
 import { LlmSection } from './LlmSection'
 import { ProvidersSection } from './ProvidersSection'
 import { useMonitoringOverview } from './queries'
@@ -112,6 +113,9 @@ function Overview({ data, runId }: { data: MonitoringOverview; runId: number | n
       </div>
       <div className="mt-3">
         <ProvidersSection />
+      </div>
+      <div className="mt-3">
+        <EvalsSection />
       </div>
       {runId !== null && (
         <div className="mt-3">

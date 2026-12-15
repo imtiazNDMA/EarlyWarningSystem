@@ -1,6 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { api, type LlmReport, type MonitoringOverview, type ProviderReport, type RunTimeline } from '../../api/client'
+import {
+  api,
+  type EvalReportDetail,
+  type EvalReportSummary,
+  type LlmReport,
+  type MonitoringOverview,
+  type ProviderReport,
+  type RunTimeline,
+} from '../../api/client'
 import { ApiError } from '../review/queries'
 
 /** The staff overview, refreshed every 30 seconds while the page is open. */
@@ -54,5 +62,31 @@ export function useProviderReport() {
       return data
     },
     refetchInterval: 60 * 1000,
+  })
+}
+
+/** Imported evaluation reports, newest first. */
+export function useEvalReports() {
+  return useQuery({
+    queryKey: ['monitoring', 'evals'],
+    queryFn: async (): Promise<EvalReportSummary[]> => {
+      const { data, response } = await api.GET('/api/monitoring/evals')
+      if (!data) throw new ApiError('The evaluation reports could not be loaded.', response.status)
+      return data
+    },
+  })
+}
+
+/** One evaluation report with its case verdicts. */
+export function useEvalReport(id: number) {
+  return useQuery({
+    queryKey: ['monitoring', 'evals', id],
+    queryFn: async (): Promise<EvalReportDetail> => {
+      const { data, response } = await api.GET('/api/monitoring/evals/{report_id}', {
+        params: { path: { report_id: id } },
+      })
+      if (!data) throw new ApiError('The evaluation report could not be loaded.', response.status)
+      return data
+    },
   })
 }

@@ -226,3 +226,15 @@ does not replace native-speaker review.
 In a three-run check, Qwen consistently returned moderate instead of severe.
 All three Urdu drafts passed the workflow verifier but only named rain, so
 all three failed the explicit heavy-rain check.
+
+## Showing a report in monitoring
+
+An admin can read imported reports on `/monitoring`. Import a report file with
+
+```bash
+uv run python -m ews.evals.store evals/reports/rules-baseline-v1.json
+```
+
+Importing the same report again changes nothing, and a report with another
+`report_version` is refused. Reports written before `report_version` 2 carry no
+case verdicts: regenerate them with `python -m ews.evals.runner --output`.

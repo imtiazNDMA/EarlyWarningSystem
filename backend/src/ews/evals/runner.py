@@ -98,9 +98,33 @@ class ScenarioSet(BaseModel):
         return self
 
 
+# Bumped when the report's shape changes; ews.evals.store refuses any other
+REPORT_VERSION = 2
+
+CaseReason = Literal["missed", "unexpected", "wrong_severity", "wording_held"]
+
+
+class CaseVerdict(BaseModel):
+    """What one expected or predicted hazard of one district scored.
+
+    Holds identifiers and levels only: never source payloads or model text.
+    """
+
+    scenario_id: str
+    district_id: str
+    hazard: str
+    verdict: Literal["pass", "fail"]
+    reason: CaseReason | None
+    expected_severity: Level | None
+    predicted_severity: Level | None
+    # Whether the checked wording passed the verifier; null when none was checked
+    wording_ok: bool | None
+
+
 class EvalReport(BaseModel):
     """Aggregate screening and wording metrics for a scenario set."""
 
+    report_version: int = REPORT_VERSION
     system: str = "rules-only"
     scenario_set: str
     scenarios_sha256: str
@@ -129,6 +153,7 @@ class EvalReport(BaseModel):
     urdu_texts_checked: int
     urdu_glossary_compliance: float | None
     urdu_equivalence: float | None
+    cases: list[CaseVerdict] = []
 
 
 class Baseline(EvalReport):
@@ -223,6 +248,7 @@ def evaluate(path: Path, *, replay_model: bool = False) -> EvalReport:
     urdu_checked = 0
     urdu_compliant = 0
     urdu_equivalent = 0
+    wording_ok: dict[tuple[str, str, str], bool] = {}
 
     for scenario in scenario_set.scenarios:
         for district in scenario.districts:
@@ -245,7 +271,9 @@ def evaluate(path: Path, *, replay_model: bool = False) -> EvalReport:
                     if draft is None:
                         continue
                     texts_checked += 1
-                    texts_verified += not verify(draft, facts)
+                    held = bool(verify(draft, facts))
+                    texts_verified += not held
+                    wording_ok[(scenario.id, district.id, signal.hazard)] = not held
                     urdu = _urdu_to_score(recorded, replay_model)
                     if urdu is not None:
                         urdu_checked += 1
@@ -262,6 +290,11 @@ def evaluate(path: Path, *, replay_model: bool = False) -> EvalReport:
     matched = expected_keys & predicted_keys
     true_positives = len(matched)
     correct_severities = sum(expected[key] == predicted[key] for key in matched)
+
+    cases = [
+        _verdict(key, expected.get(key), predicted.get(key), wording_ok.get(key))
+        for key in sorted(expected_keys | predicted_keys)
+    ]
 
     return EvalReport(
         system="recorded-model" if replay_model else "rules-only",
@@ -295,6 +328,34 @@ def evaluate(path: Path, *, replay_model: bool = False) -> EvalReport:
         urdu_texts_checked=urdu_checked,
         urdu_glossary_compliance=_rate(urdu_compliant, urdu_checked),
         urdu_equivalence=_rate(urdu_equivalent, urdu_checked),
+        cases=cases,
+    )
+
+
+def _verdict(
+    key: tuple[str, str, str],
+    expected: Level | None,
+    predicted: Level | None,
+    wording_ok: bool | None,
+) -> CaseVerdict:
+    reason: CaseReason | None = None
+    if predicted is None:
+        reason = "missed"
+    elif expected is None:
+        reason = "unexpected"
+    elif expected != predicted:
+        reason = "wrong_severity"
+    elif wording_ok is False:
+        reason = "wording_held"
+    return CaseVerdict(
+        scenario_id=key[0],
+        district_id=key[1],
+        hazard=key[2],
+        verdict="pass" if reason is None else "fail",
+        reason=reason,
+        expected_severity=expected,
+        predicted_severity=predicted,
+        wording_ok=wording_ok,
     )
 
 

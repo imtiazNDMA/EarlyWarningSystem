@@ -328,6 +328,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/monitoring/evals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Reports
+         * @description Imported reports, newest first.
+         */
+        get: operations["list_reports_api_monitoring_evals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitoring/evals/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report Detail
+         * @description One report and its case verdicts, failures first.
+         */
+        get: operations["report_detail_api_monitoring_evals__report_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/monitoring/llm": {
         parameters: {
             query?: never;
@@ -1175,6 +1215,90 @@ export interface components {
             urgency: "immediate" | "expected" | "future";
             /** Version */
             version: number;
+        };
+        /** EvalCase */
+        EvalCase: {
+            /** District Id */
+            district_id: string;
+            /** Expected Severity */
+            expected_severity: string | null;
+            /** Hazard */
+            hazard: string;
+            /** Id */
+            id: number;
+            /** Predicted Severity */
+            predicted_severity: string | null;
+            /** Reason */
+            reason: ("missed" | "unexpected" | "wrong_severity" | "wording_held") | null;
+            /** Scenario Id */
+            scenario_id: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "pass" | "fail";
+            /** Wording Ok */
+            wording_ok: boolean | null;
+        };
+        /** EvalReportDetail */
+        EvalReportDetail: {
+            /** Cases */
+            cases: components["schemas"]["EvalCase"][];
+            report: components["schemas"]["EvalReportSummary"];
+        };
+        /** EvalReportSummary */
+        EvalReportSummary: {
+            /** Cases Failed */
+            cases_failed: number;
+            /** Cases Total */
+            cases_total: number;
+            /** District Count */
+            district_count: number;
+            /** Expected Hazards */
+            expected_hazards: number;
+            /** Groundedness */
+            groundedness: number | null;
+            /** Hazard Precision */
+            hazard_precision: number | null;
+            /** Hazard Recall */
+            hazard_recall: number | null;
+            /** Hold Rate */
+            hold_rate: number | null;
+            /** Id */
+            id: number;
+            /**
+             * Imported At
+             * Format: date-time
+             */
+            imported_at: string;
+            /** Predicted Hazards */
+            predicted_hazards: number;
+            /** Prompts Sha256 */
+            prompts_sha256: string | null;
+            /** Rules Sha256 */
+            rules_sha256: string;
+            /** Scenario Count */
+            scenario_count: number;
+            /** Scenario Set */
+            scenario_set: string;
+            /** Scenarios Sha256 */
+            scenarios_sha256: string;
+            /** Scope */
+            scope: string;
+            /** Severity Accuracy */
+            severity_accuracy: number | null;
+            /** System */
+            system: string;
+            /** Texts Checked */
+            texts_checked: number;
+            /** True Positives */
+            true_positives: number;
+            /** Urdu Equivalence */
+            urdu_equivalence: number | null;
+            /** Urdu Glossary Compliance */
+            urdu_glossary_compliance: number | null;
+            /** Urdu Texts Checked */
+            urdu_texts_checked: number;
         };
         /**
          * EvidenceOut
@@ -2415,6 +2539,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+        };
+    };
+    list_reports_api_monitoring_evals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                ews_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalReportSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_detail_api_monitoring_evals__report_id__get: {
+        parameters: {
+            query?: {
+                verdict?: ("pass" | "fail") | null;
+            };
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: {
+                ews_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalReportDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

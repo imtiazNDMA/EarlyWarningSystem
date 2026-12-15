@@ -1503,6 +1503,302 @@
         "title": "DraftDetail",
         "type": "object"
       },
+      "EvalCase": {
+        "properties": {
+          "district_id": {
+            "title": "District Id",
+            "type": "string"
+          },
+          "expected_severity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Severity"
+          },
+          "hazard": {
+            "title": "Hazard",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "predicted_severity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predicted Severity"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "missed",
+                  "unexpected",
+                  "wrong_severity",
+                  "wording_held"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "scenario_id": {
+            "title": "Scenario Id",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "pass",
+              "fail"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          },
+          "wording_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wording Ok"
+          }
+        },
+        "required": [
+          "id",
+          "scenario_id",
+          "district_id",
+          "hazard",
+          "verdict",
+          "reason",
+          "expected_severity",
+          "predicted_severity",
+          "wording_ok"
+        ],
+        "title": "EvalCase",
+        "type": "object"
+      },
+      "EvalReportDetail": {
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCase"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "report": {
+            "$ref": "#/components/schemas/EvalReportSummary"
+          }
+        },
+        "required": [
+          "report",
+          "cases"
+        ],
+        "title": "EvalReportDetail",
+        "type": "object"
+      },
+      "EvalReportSummary": {
+        "properties": {
+          "cases_failed": {
+            "title": "Cases Failed",
+            "type": "integer"
+          },
+          "cases_total": {
+            "title": "Cases Total",
+            "type": "integer"
+          },
+          "district_count": {
+            "title": "District Count",
+            "type": "integer"
+          },
+          "expected_hazards": {
+            "title": "Expected Hazards",
+            "type": "integer"
+          },
+          "groundedness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Groundedness"
+          },
+          "hazard_precision": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hazard Precision"
+          },
+          "hazard_recall": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hazard Recall"
+          },
+          "hold_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Rate"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "imported_at": {
+            "format": "date-time",
+            "title": "Imported At",
+            "type": "string"
+          },
+          "predicted_hazards": {
+            "title": "Predicted Hazards",
+            "type": "integer"
+          },
+          "prompts_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompts Sha256"
+          },
+          "rules_sha256": {
+            "title": "Rules Sha256",
+            "type": "string"
+          },
+          "scenario_count": {
+            "title": "Scenario Count",
+            "type": "integer"
+          },
+          "scenario_set": {
+            "title": "Scenario Set",
+            "type": "string"
+          },
+          "scenarios_sha256": {
+            "title": "Scenarios Sha256",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "severity_accuracy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity Accuracy"
+          },
+          "system": {
+            "title": "System",
+            "type": "string"
+          },
+          "texts_checked": {
+            "title": "Texts Checked",
+            "type": "integer"
+          },
+          "true_positives": {
+            "title": "True Positives",
+            "type": "integer"
+          },
+          "urdu_equivalence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Urdu Equivalence"
+          },
+          "urdu_glossary_compliance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Urdu Glossary Compliance"
+          },
+          "urdu_texts_checked": {
+            "title": "Urdu Texts Checked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "system",
+          "scope",
+          "scenario_set",
+          "scenarios_sha256",
+          "rules_sha256",
+          "prompts_sha256",
+          "imported_at",
+          "scenario_count",
+          "district_count",
+          "expected_hazards",
+          "predicted_hazards",
+          "true_positives",
+          "texts_checked",
+          "urdu_texts_checked",
+          "hazard_precision",
+          "hazard_recall",
+          "severity_accuracy",
+          "groundedness",
+          "hold_rate",
+          "urdu_glossary_compliance",
+          "urdu_equivalence",
+          "cases_total",
+          "cases_failed"
+        ],
+        "title": "EvalReportSummary",
+        "type": "object"
+      },
       "EvidenceOut": {
         "description": "One forecast value that justifies an alert.",
         "properties": {
@@ -4138,6 +4434,139 @@
         "summary": "Readiness",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/monitoring/evals": {
+      "get": {
+        "description": "Imported reports, newest first.",
+        "operationId": "list_reports_api_monitoring_evals_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "ews_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ews Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EvalReportSummary"
+                  },
+                  "title": "Response List Reports Api Monitoring Evals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Reports",
+        "tags": [
+          "monitoring"
+        ]
+      }
+    },
+    "/api/monitoring/evals/{report_id}": {
+      "get": {
+        "description": "One report and its case verdicts, failures first.",
+        "operationId": "report_detail_api_monitoring_evals__report_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "verdict",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Verdict"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "ews_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ews Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalReportDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report Detail",
+        "tags": [
+          "monitoring"
         ]
       }
     },
