@@ -117,6 +117,7 @@ class TestReading:
         assert set(case) == {
             "id", "scenario_id", "district_id", "hazard", "verdict", "reason",
             "expected_severity", "predicted_severity", "wording_ok",
+            "stage", "evidence_ids",
         }  # fmt: skip
 
     async def test_unknown_report_is_not_found(

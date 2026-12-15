@@ -101,7 +101,22 @@ class ScenarioSet(BaseModel):
 # Bumped when the report's shape changes; ews.evals.store refuses any other
 REPORT_VERSION = 2
 
-CaseReason = Literal["missed", "unexpected", "wrong_severity", "wording_held"]
+CaseReason = Literal[
+    # Screening reports
+    "missed",
+    "unexpected",
+    "wrong_severity",
+    "wording_held",
+    # Analyst behaviour reports (ews.evals.behaviour)
+    "tool_missing",
+    "tool_invalid",
+    "arguments_short",
+    "out_of_scope_evidence",
+    "evidence_not_read",
+    "no_assessment",
+    "wrongly_dismissed",
+    "unqualified",
+]
 
 
 class CaseVerdict(BaseModel):
@@ -119,6 +134,10 @@ class CaseVerdict(BaseModel):
     predicted_severity: Level | None
     # Whether the checked wording passed the verifier; null when none was checked
     wording_ok: bool | None
+    # Behaviour reports: the first stage that failed, and the snapshot ids it
+    # concerns (those wrongly read, or those that should have been)
+    stage: str | None = None
+    evidence_ids: list[int] = []
 
 
 class EvalReport(BaseModel):
@@ -228,6 +247,14 @@ def _rule_wording(
     return write_alert_text(signal, district_id), facts
 
 
+def rules_digest(rules: Sequence[HazardRule]) -> str:
+    """A fingerprint of the thresholds a report was scored under."""
+    serialized = json.dumps(
+        [rule.model_dump(mode="json") for rule in rules], sort_keys=True
+    ).encode()
+    return hashlib.sha256(serialized).hexdigest()
+
+
 def _rate(numerator: int, denominator: int) -> float | None:
     return numerator / denominator if denominator else None
 
@@ -237,9 +264,6 @@ def evaluate(path: Path, *, replay_model: bool = False) -> EvalReport:
     scenario_bytes = path.read_bytes()
     scenario_set = ScenarioSet.model_validate(yaml.safe_load(scenario_bytes))
     rules = load_rules()
-    serialized_rules = json.dumps(
-        [rule.model_dump(mode="json") for rule in rules], sort_keys=True
-    ).encode()
     expected: dict[tuple[str, str, str], Level] = {}
     predicted: dict[tuple[str, str, str], Level] = {}
     district_count = 0
@@ -303,7 +327,7 @@ def evaluate(path: Path, *, replay_model: bool = False) -> EvalReport:
         scenarios_sha256=hashlib.sha256(
             scenario_bytes.replace(b"\r\n", b"\n")
         ).hexdigest(),
-        rules_sha256=hashlib.sha256(serialized_rules).hexdigest(),
+        rules_sha256=rules_digest(rules),
         prompts_sha256=(
             hashlib.sha256(
                 json.dumps([ENGLISH_PROMPT, URDU_PROMPT]).encode()

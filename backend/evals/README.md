@@ -238,3 +238,27 @@ uv run python -m ews.evals.store evals/reports/rules-baseline-v1.json
 Importing the same report again changes nothing, and a report with another
 `report_version` is refused. Reports written before `report_version` 2 carry no
 case verdicts: regenerate them with `python -m ews.evals.runner --output`.
+
+## Analyst behaviour suite
+
+`ews.evals.behaviour` scores how the analyst behaves, with no model, provider or
+database: each case in `scenarios/analyst_behaviour.yaml` scripts the model's turns,
+fixes what it can read (fresh, stale, missing or conflicting evidence, or another
+district's forecast injected by mistake) and runs the real analyst loop and tools.
+
+Stages, reported in this order, the first failure naming the case's: `tool_choice`
+(the tools the scenario requires were read), `arguments` (valid, and covering the
+signal's days), `district_scope` (no snapshot of another district), `evidence_ids`
+(the snapshot the signal came from was read), `qualification` (stale, missing or
+conflicting evidence is abstained on or marked `possible`; fresh evidence is not
+dismissed or lowered). A failure carries its reason and the snapshot ids concerned.
+
+`clean-*` cases must pass and each `regress-*` case must fail at its own stage;
+`tests/test_behaviour_eval.py` holds both to that. Stale evidence is declared by the
+case, because the toolbox carries no snapshot age, so the suite cannot show whether
+a model would notice it.
+
+```bash
+uv run python -m ews.evals.behaviour --output evals/reports/analyst-behaviour-v1.json
+uv run python -m ews.evals.store evals/reports/analyst-behaviour-v1.json
+```

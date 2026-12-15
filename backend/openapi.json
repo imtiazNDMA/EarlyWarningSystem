@@ -1514,6 +1514,13 @@
             "title": "District Id",
             "type": "string"
           },
+          "evidence_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
           "expected_severity": {
             "anyOf": [
               {
@@ -1551,7 +1558,15 @@
                   "missed",
                   "unexpected",
                   "wrong_severity",
-                  "wording_held"
+                  "wording_held",
+                  "tool_missing",
+                  "tool_invalid",
+                  "arguments_short",
+                  "out_of_scope_evidence",
+                  "evidence_not_read",
+                  "no_assessment",
+                  "wrongly_dismissed",
+                  "unqualified"
                 ],
                 "type": "string"
               },
@@ -1564,6 +1579,17 @@
           "scenario_id": {
             "title": "Scenario Id",
             "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
           },
           "verdict": {
             "enum": [
@@ -1594,7 +1620,9 @@
           "reason",
           "expected_severity",
           "predicted_severity",
-          "wording_ok"
+          "wording_ok",
+          "stage",
+          "evidence_ids"
         ],
         "title": "EvalCase",
         "type": "object"

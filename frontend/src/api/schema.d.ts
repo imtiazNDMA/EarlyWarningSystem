@@ -1222,6 +1222,8 @@ export interface components {
         EvalCase: {
             /** District Id */
             district_id: string;
+            /** Evidence Ids */
+            evidence_ids: number[];
             /** Expected Severity */
             expected_severity: string | null;
             /** Hazard */
@@ -1231,9 +1233,11 @@ export interface components {
             /** Predicted Severity */
             predicted_severity: string | null;
             /** Reason */
-            reason: ("missed" | "unexpected" | "wrong_severity" | "wording_held") | null;
+            reason: ("missed" | "unexpected" | "wrong_severity" | "wording_held" | "tool_missing" | "tool_invalid" | "arguments_short" | "out_of_scope_evidence" | "evidence_not_read" | "no_assessment" | "wrongly_dismissed" | "unqualified") | null;
             /** Scenario Id */
             scenario_id: string;
+            /** Stage */
+            stage: string | null;
             /**
              * Verdict
              * @enum {string}

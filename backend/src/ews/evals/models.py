@@ -41,7 +41,10 @@ class EvalCaseRecord(Base):
     district_id: Mapped[str] = mapped_column(String(80))
     hazard: Mapped[str] = mapped_column(String(40))
     verdict: Mapped[str] = mapped_column(String(10))
-    reason: Mapped[str | None] = mapped_column(String(20))
+    reason: Mapped[str | None] = mapped_column(String(40))
     expected_severity: Mapped[str | None] = mapped_column(String(20))
     predicted_severity: Mapped[str | None] = mapped_column(String(20))
     wording_ok: Mapped[bool | None] = mapped_column(Boolean)
+    # Behaviour reports: the first stage that failed, and the snapshot ids it concerns
+    stage: Mapped[str | None] = mapped_column(String(20))
+    evidence_ids: Mapped[list[int]] = mapped_column(JSONB, default=list)
