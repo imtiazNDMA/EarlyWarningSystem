@@ -12,6 +12,7 @@ from typing import Any, Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ews.core.metrics import STAGE_SECONDS, observe_llm_call
 from ews.cycles.models import LLMAttemptRecord, LLMCallRecord, Run, RunEvent
 from ews.llm.gateway import CallOutcome, LLMCall, OnCall
 from ews.sources.errors import SourceError
@@ -181,6 +182,7 @@ class RunRecorder:
         """A callback that stores each model call made for a district."""
 
         async def record(call: LLMCall, outcome: CallOutcome) -> None:
+            observe_llm_call(call, node, outcome)
             try:
                 async with self._open_session() as session:
                     row = LLMCallRecord(
@@ -219,6 +221,7 @@ class RunRecorder:
         try:
             yield outcome
         except SourceError as error:
+            STAGE_SECONDS.labels(name, "failed").observe(time.monotonic() - started)
             await self.emit(
                 "step_failed",
                 step=name,
@@ -227,6 +230,7 @@ class RunRecorder:
             )
             raise
         except Exception as error:
+            STAGE_SECONDS.labels(name, "failed").observe(time.monotonic() - started)
             await self.emit(
                 "step_failed",
                 step=name,
@@ -234,6 +238,7 @@ class RunRecorder:
                 duration_ms=elapsed_ms(started),
             )
             raise
+        STAGE_SECONDS.labels(name, "succeeded").observe(time.monotonic() - started)
         await self.emit(
             "step_finished", step=name, **outcome, duration_ms=elapsed_ms(started)
         )

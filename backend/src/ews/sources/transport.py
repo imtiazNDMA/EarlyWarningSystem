@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 
 from ews.core.logging import current_run_id
+from ews.core.metrics import PROVIDER_ATTEMPTS, PROVIDER_SECONDS
 from ews.sources.errors import SourceError
 from ews.sources.models import ApiRequest
 from ews.sources.usage import ApiRequestLog, RequestShape, weighted_calls
@@ -108,15 +109,17 @@ async def _record(  # noqa: PLR0913
     response: httpx.Response | None,
     error: str,
 ) -> None:
-    """Write one attempt to the request log, if there is one."""
-    if log is None:
-        return
+    """Count one attempt, and write it to the request log if there is one."""
     if response is None:
         outcome = "network_error"
     elif response.status_code == httpx.codes.OK:
         outcome = "ok"
     else:
         outcome = "http_error"
+    PROVIDER_ATTEMPTS.labels(source, outcome).inc()
+    PROVIDER_SECONDS.labels(source, outcome).observe(time.monotonic() - started)
+    if log is None:
+        return
     await log.record(
         ApiRequest(
             at=dt.datetime.now(dt.UTC),

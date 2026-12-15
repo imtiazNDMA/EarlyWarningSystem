@@ -1,0 +1,11 @@
+global:
+  scrape_interval: 30s
+
+scrape_configs:
+  # Each process serves its own metrics on 9100, unpublished outside the network
+  - job_name: api
+    static_configs:
+      - targets: ["api:9100"]
+  - job_name: worker
+    static_configs:
+      - targets: ["worker:9100"]
