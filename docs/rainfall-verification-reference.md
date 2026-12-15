@@ -93,6 +93,27 @@ Shares are of stations that have the named report type in the window.
   precipitation; it states no observation window; and it had only 44 % of station-days in
   monsoon 2025 and 9 % in 2026.
 
+### Timestamp check
+
+**A total's timestamp is the end of its window.** Match a 12- or 24-hour total stamped T to the
+hours up to T.
+
+- WMO defines the SYNOP precipitation period as "ending at the time of the report" (tR, code table
+  4019; [NOAA copy](https://www.nodc.noaa.gov/archive/arc0021/0002199/1.1/data/0-data/HTML/WMO-CODE/WMO4019.HTM),
+  seen through search, not compared with the current Manual on Codes). The GHCNh documentation does
+  not say either way.
+- The by-year files agree. A total should not be smaller than the sum of the 3-hour totals inside
+  its window. Where that sum is above zero:
+
+| Total | Fits if the window ends at T | Fits if it starts at T |
+|---|---|---|
+| 12-hour | 1,812 of 2,196 (83 %) | 493 of 2,192 (22 %) |
+| 24-hour | 1,423 of 1,773 (80 %) | 405 of 1,770 (23 %) |
+
+**Open quality problem:** even with the right window, about one in six 12-hour totals and one in five
+24-hour totals are smaller than their 3-hour parts, and quality codes were not filtered in this test.
+#128 should flag such station-days as inconsistent and report how many it drops.
+
 ## Archived operational forecasts
 
 | Archive | Coverage | Licence | Note |
@@ -173,9 +194,7 @@ and do not treat neighbouring districts on the same day as independent.
 - PMD prices are current; the two published schedules differ.
 - Which organisations GHCNh sources 220, 223 and 412 are; whether the August 2026 hole and the
   2026 source change will be backfilled.
-- That a 12- or 24-hour total's timestamp is the end of its window (standard SYNOP practice; check
-  it against the GHCNh documentation before matching). Two 12-hour totals were not cross-checked
-  against the 24-hour totals.
+- Why some station totals are smaller than the 3-hour totals inside them (see Timestamp check).
 - IMERG daily-event skill over Pakistan, and IMERG's estimate for the case events (no data was
   downloaded: login required).
 - GSMaP terms and access (JAXA guide page was unavailable); MSWEP latest terms (provider page
