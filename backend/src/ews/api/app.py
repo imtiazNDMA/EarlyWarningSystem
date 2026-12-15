@@ -15,6 +15,7 @@ from ews.api.routers import (
     auth,
     cycles,
     districts,
+    evals,
     forecasts,
     health,
     monitoring,
@@ -105,6 +106,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(alerts.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
     app.include_router(review.router, prefix="/api")
+    app.include_router(evals.router, prefix="/api")
     app.include_router(monitoring.router, prefix="/api")
     app.include_router(usage.router, prefix="/api")
     return app

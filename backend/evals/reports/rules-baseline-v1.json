@@ -1,4 +1,5 @@
 {
+  "report_version": 2,
   "system": "rules-only",
   "scenario_set": "rules-baseline-v1",
   "scenarios_sha256": "d61f3fc89525511ad77f254e187d4697a63761fadb1c5ff06a6722b35536ae53",
@@ -20,5 +21,147 @@
   "hold_rate": 0.0,
   "urdu_texts_checked": 0,
   "urdu_glossary_compliance": null,
-  "urdu_equivalence": null
+  "urdu_equivalence": null,
+  "cases": [
+    {
+      "scenario_id": "compound-heat-and-smog",
+      "district_id": "multan",
+      "hazard": "heatwave",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": true
+    },
+    {
+      "scenario_id": "compound-heat-and-smog",
+      "district_id": "multan",
+      "hazard": "poor_air_quality",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": true
+    },
+    {
+      "scenario_id": "compound-rain-and-heat",
+      "district_id": "jacobabad",
+      "hazard": "heatwave",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": true
+    },
+    {
+      "scenario_id": "compound-rain-and-heat",
+      "district_id": "jacobabad",
+      "hazard": "heavy_rain",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": true
+    },
+    {
+      "scenario_id": "conflicting-rain-and-smog",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": true
+    },
+    {
+      "scenario_id": "conflicting-rain-and-smog",
+      "district_id": "lahore",
+      "hazard": "poor_air_quality",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": true
+    },
+    {
+      "scenario_id": "extreme-wind-boundary",
+      "district_id": "karachi-central",
+      "hazard": "strong_wind",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "extreme",
+      "predicted_severity": "extreme",
+      "wording_ok": true
+    },
+    {
+      "scenario_id": "moderate-snow-boundary",
+      "district_id": "skardu",
+      "hazard": "heavy_snow",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "moderate",
+      "predicted_severity": "moderate",
+      "wording_ok": true
+    },
+    {
+      "scenario_id": "mountain-heat-regional-threshold",
+      "district_id": "gilgit",
+      "hazard": "heatwave",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": true
+    },
+    {
+      "scenario_id": "plains-heat-severe",
+      "district_id": "jacobabad",
+      "hazard": "heatwave",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": true
+    },
+    {
+      "scenario_id": "rain-extreme-boundary",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "extreme",
+      "predicted_severity": "extreme",
+      "wording_ok": true
+    },
+    {
+      "scenario_id": "rain-moderate-boundary",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "moderate",
+      "predicted_severity": "moderate",
+      "wording_ok": true
+    },
+    {
+      "scenario_id": "rain-severe-boundary",
+      "district_id": "lahore",
+      "hazard": "heavy_rain",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": true
+    },
+    {
+      "scenario_id": "severe-air-quality-boundary",
+      "district_id": "lahore",
+      "hazard": "poor_air_quality",
+      "verdict": "pass",
+      "reason": null,
+      "expected_severity": "severe",
+      "predicted_severity": "severe",
+      "wording_ok": true
+    }
+  ]
 }

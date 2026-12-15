@@ -277,3 +277,90 @@ describe('MonitoringPage sources', () => {
     expect(within(section).getByText(/hour: 150 of 5,000/)).toBeInTheDocument()
   })
 })
+
+describe('MonitoringPage evaluations', () => {
+  const report = {
+    id: 3,
+    system: 'rules-only',
+    scope: 'Scores the screening rules. It says nothing about a language model.',
+    scenario_set: 'rules-baseline-v1',
+    scenarios_sha256: 'a'.repeat(64),
+    rules_sha256: 'b'.repeat(64),
+    prompts_sha256: null,
+    imported_at: '2026-12-15T09:00:00Z',
+    scenario_count: 14,
+    district_count: 14,
+    expected_hazards: 14,
+    predicted_hazards: 13,
+    true_positives: 13,
+    texts_checked: 0,
+    urdu_texts_checked: 0,
+    hazard_precision: 1,
+    hazard_recall: 0.93,
+    severity_accuracy: 1,
+    groundedness: null,
+    hold_rate: null,
+    urdu_glossary_compliance: null,
+    urdu_equivalence: null,
+    cases_total: 14,
+    cases_failed: 1,
+  }
+  const failedCase = {
+    id: 9,
+    scenario_id: 'heat-1',
+    district_id: 'lahore',
+    hazard: 'heat',
+    verdict: 'fail' as const,
+    reason: 'missed' as const,
+    expected_severity: 'orange',
+    predicted_severity: null,
+    wording_ok: null,
+  }
+  const passedCase = {
+    ...failedCase,
+    id: 10,
+    district_id: 'quetta',
+    verdict: 'pass' as const,
+    reason: null,
+  }
+
+  it('shows scope, denominators, missing scores and a failed case', async () => {
+    fakeApi({
+      'GET /api/monitoring/llm': { status: 200, body: NO_CALLS },
+      'GET /api/auth/me': { status: 200, body: ADMIN },
+      'GET /api/monitoring/overview': { status: 200, body: overview() },
+      'GET /api/monitoring/evals': { status: 200, body: [report] },
+      'GET /api/monitoring/evals/3': {
+        status: 200,
+        body: { report, cases: [failedCase, passedCase] },
+      },
+    })
+    renderWithQuery(<MonitoringPage />)
+
+    const section = await screen.findByRole('region', { name: 'Evaluations' })
+    expect(
+      await within(section).findByText(/says nothing about a language model/),
+    ).toBeInTheDocument()
+    expect(within(section).getByText('13 of 14 expected')).toBeInTheDocument()
+    expect(within(section).getByText('Not scored')).toBeInTheDocument()
+    expect(await within(section).findByText('Failed cases: 1 of 14')).toBeInTheDocument()
+    expect(within(section).queryByText(/quetta/)).not.toBeInTheDocument()
+    await userEvent.click(within(section).getByText(/lahore · heat · missed/))
+    expect(within(section).getByText(/expected orange · predicted none/)).toBeInTheDocument()
+  })
+
+  it('says so when no report has been imported', async () => {
+    fakeApi({
+      'GET /api/monitoring/llm': { status: 200, body: NO_CALLS },
+      'GET /api/auth/me': { status: 200, body: ADMIN },
+      'GET /api/monitoring/overview': { status: 200, body: overview() },
+      'GET /api/monitoring/evals': { status: 200, body: [] },
+    })
+    renderWithQuery(<MonitoringPage />)
+
+    const section = await screen.findByRole('region', { name: 'Evaluations' })
+    expect(
+      await within(section).findByText(/No evaluation report has been imported/),
+    ).toBeInTheDocument()
+  })
+})
