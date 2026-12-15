@@ -1,4 +1,4 @@
-import type { TimelineEvent } from '../../api/client'
+import type { Stage, TimelineEvent } from '../../api/client'
 import { pkt } from '../../lib/pkt'
 import { useRunTimeline } from './queries'
 
@@ -8,6 +8,9 @@ const ANALYSIS_FAILURE: Record<string, string> = {
   step_limit: 'Ran out of model turns',
   model_error: 'Model error',
 }
+
+// Steps that ask the model; a call is expected from each of these
+const MODEL_STAGES = new Set(['analyse_signals', 'draft_alerts', 'write_urdu'])
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`
 const words = (value: unknown) => String(value).replaceAll('_', ' ')
@@ -69,6 +72,51 @@ function EventLine({ event }: { event: TimelineEvent }) {
   )
 }
 
+/** A stage's model calls by district, with each attempt; never prompts or replies. */
+function ModelCalls({ stage }: { stage: Stage }) {
+  const { calls, unrecorded_districts: unrecorded } = stage
+  if (!MODEL_STAGES.has(stage.name) && calls.length === 0) return null
+  const districts = [...new Set(calls.map((call) => call.district_id))]
+  return (
+    <div className="mt-2">
+      <h4 className="text-xs font-semibold text-ink/70">Model calls</h4>
+      {calls.length === 0 && unrecorded.length === 0 && (
+        <p className="text-sm">No model call was made in this step.</p>
+      )}
+      {unrecorded.length > 0 && (
+        <p role="status" className="border-l-2 border-ink pl-2 text-sm font-semibold">
+          Telemetry missing: the log shows a model reply for {unrecorded.join(', ')}, but no call
+          was stored.
+        </p>
+      )}
+      {districts.map((district) => (
+        <div key={district} className="mt-1">
+          <p className="text-sm font-semibold">{district}</p>
+          <ul>
+            {calls
+              .filter((call) => call.district_id === district)
+              .map((call) => (
+                <li key={call.id} className="border-t border-line/15 py-1 text-sm">
+                  Call {call.id} · {words(call.outcome)} · {call.latency_ms} ms · {call.model}
+                  <ul className="pl-4 font-mono text-xs text-ink/70">
+                    {call.attempts.map((attempt) => (
+                      <li key={attempt.id}>
+                        attempt {attempt.id} · {words(attempt.kind)} · {words(attempt.outcome)} ·{' '}
+                        {attempt.duration_ms} ms
+                        {attempt.completion_tokens !== null &&
+                          ` · ${attempt.completion_tokens} output tokens`}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** Staff view of one run: each stage of the cycle down to its tool calls. */
 export function RunTimelineView({ runId }: { runId: number }) {
   const timeline = useRunTimeline(runId)
@@ -118,6 +166,7 @@ export function RunTimelineView({ runId }: { runId: number }) {
                   <EventLine key={event.seq} event={event} />
                 ))}
               </ul>
+              <ModelCalls stage={stage} />
             </section>
           </li>
         ))}

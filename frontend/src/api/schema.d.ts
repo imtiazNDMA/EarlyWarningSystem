@@ -900,6 +900,8 @@ export interface components {
             completion_tokens: number | null;
             /** Duration Ms */
             duration_ms: number;
+            /** Id */
+            id: number;
             /**
              * Kind
              * @enum {string}
@@ -1897,6 +1899,11 @@ export interface components {
          * @description One step of the cycle graph and what happened inside it.
          */
         Stage: {
+            /**
+             * Calls
+             * @default []
+             */
+            calls: components["schemas"]["CallOut"][];
             /** Duration Ms */
             duration_ms: number | null;
             /** Events */
@@ -1913,6 +1920,11 @@ export interface components {
              * @enum {string}
              */
             status: "succeeded" | "failed" | "incomplete";
+            /**
+             * Unrecorded Districts
+             * @default []
+             */
+            unrecorded_districts: string[];
         };
         /** TimelineEvent */
         TimelineEvent: {

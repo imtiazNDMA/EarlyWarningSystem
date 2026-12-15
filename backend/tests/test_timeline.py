@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.auth.service import Role
 from ews.cycles.events import RunEventLog, RunRecorder, SessionFactory
-from ews.cycles.models import Run, RunEvent
+from ews.cycles.models import LLMAttemptRecord, LLMCallRecord, Run, RunEvent
 from ews.sources.models import SourceSnapshot
 from tests.test_auth import signed_in
 from tests.test_run_events import events_of
@@ -322,3 +322,148 @@ class TestEvidence:
         raised = body["stages"][0]["events"][1]
         assert raised["evidence"]["snapshots"][0]["snapshot_id"] == fresh
         assert body["stages"][0]["events"][0]["evidence"] is None
+
+
+async def stored_call(
+    db_session: AsyncSession,
+    run: Run,
+    node: str,
+    attempts: list[tuple[str, str]],
+    outcome: str = "ok",
+) -> LLMCallRecord:
+    call = LLMCallRecord(
+        at=dt.datetime.now(dt.UTC),
+        run_id=run.id,
+        node=node,
+        district_id="lahore",
+        provider="lm_studio",
+        model="qwen",
+        prompt_version="v1",
+        prompt_tokens=10,
+        completion_tokens=5,
+        latency_ms=900,
+        requests=len(attempts),
+        outcome=outcome,
+        slot_wait_ms=0,
+    )
+    db_session.add(call)
+    await db_session.flush()
+    db_session.add_all(
+        LLMAttemptRecord(
+            call_id=call.id, kind=kind, outcome=result, status_code=200, duration_ms=300
+        )
+        for kind, result in attempts
+    )
+    await db_session.commit()
+    return call
+
+
+async def draft_stage(
+    recorder: RunRecorder, *events: tuple[str, dict[str, Any]]
+) -> None:
+    await recorder.emit("step_started", step="draft_alerts")
+    for event_type, payload in events:
+        await recorder.emit(event_type, **payload)  # type: ignore[arg-type]
+    await recorder.emit("step_finished", step="draft_alerts", duration_ms=5)
+
+
+class TestModelCalls:
+    async def test_a_retried_and_repaired_draft_stays_grouped_in_its_stage(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        open_session: SessionFactory,
+    ) -> None:
+        run = await a_run(db_session)
+        first = await stored_call(
+            db_session, run, "draft", [("first", "timeout"), ("retry", "ok")]
+        )
+        second = await stored_call(
+            db_session, run, "draft", [("first", "ok"), ("repair", "ok")]
+        )
+        await stored_call(db_session, run, "analyse", [("first", "ok")])
+        await draft_stage(
+            RunRecorder(open_session, run.id),
+            ("draft_checked", {**SUBJECT, "attempt": 1, "passed": False}),
+            ("draft_checked", {**SUBJECT, "attempt": 2, "passed": True}),
+        )
+
+        [stage] = (await timeline(client, db_session, run.id))["stages"]
+
+        assert [call["id"] for call in stage["calls"]] == [first.id, second.id]
+        assert [a["kind"] for a in stage["calls"][0]["attempts"]] == ["first", "retry"]
+        assert [a["kind"] for a in stage["calls"][1]["attempts"]] == ["first", "repair"]
+        assert all("id" in a for call in stage["calls"] for a in call["attempts"])
+        assert stage["unrecorded_districts"] == []
+
+    async def test_calls_carry_no_prompt_or_reply_text(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        open_session: SessionFactory,
+    ) -> None:
+        run = await a_run(db_session)
+        await stored_call(db_session, run, "draft", [("first", "ok")])
+        await draft_stage(RunRecorder(open_session, run.id))
+
+        [stage] = (await timeline(client, db_session, run.id))["stages"]
+
+        [call] = stage["calls"]
+        assert set(call) == {
+            "id", "at", "run_id", "node", "district_id", "provider", "model",
+            "outcome", "latency_ms", "slot_wait_ms", "attempts",
+        }  # fmt: skip
+        assert set(call["attempts"][0]) == {
+            "id", "kind", "outcome", "status_code", "duration_ms",
+            "prompt_tokens", "completion_tokens",
+        }  # fmt: skip
+
+    async def test_a_reply_without_a_stored_call_is_missing_telemetry(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        open_session: SessionFactory,
+    ) -> None:
+        run = await a_run(db_session)
+        await draft_stage(
+            RunRecorder(open_session, run.id),
+            ("draft_checked", {**SUBJECT, "attempt": 1, "passed": True}),
+        )
+
+        [stage] = (await timeline(client, db_session, run.id))["stages"]
+
+        assert stage["calls"] == []
+        assert stage["unrecorded_districts"] == ["lahore"]
+
+    async def test_a_stage_that_made_no_call_is_not_missing_telemetry(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        open_session: SessionFactory,
+    ) -> None:
+        run = await a_run(db_session)
+        await draft_stage(
+            RunRecorder(open_session, run.id),
+            ("draft_failed", {**SUBJECT, "reason": "model_unavailable"}),
+        )
+
+        [stage] = (await timeline(client, db_session, run.id))["stages"]
+
+        assert stage["calls"] == []
+        assert stage["unrecorded_districts"] == []
+
+    async def test_steps_without_a_model_have_no_calls(
+        self,
+        client: AsyncClient,
+        db_session: AsyncSession,
+        open_session: SessionFactory,
+    ) -> None:
+        run = await a_run(db_session)
+        await stored_call(db_session, run, "draft", [("first", "ok")])
+        recorder = RunRecorder(open_session, run.id)
+        await recorder.emit("step_started", step="screen_weather")
+        await recorder.emit("step_finished", step="screen_weather", duration_ms=1)
+
+        [stage] = (await timeline(client, db_session, run.id))["stages"]
+
+        assert stage["calls"] == []

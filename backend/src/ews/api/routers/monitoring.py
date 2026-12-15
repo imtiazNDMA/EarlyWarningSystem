@@ -8,7 +8,7 @@ panel and leaves the others in view.
 import asyncio
 import datetime as dt
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -180,6 +180,7 @@ async def overview(
 class AttemptOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    id: int
     kind: AttemptKind
     outcome: AttemptOutcome
     status_code: int | None
@@ -200,6 +201,35 @@ class CallOut(BaseModel):
     latency_ms: int
     slot_wait_ms: int | None
     attempts: list[AttemptOut]
+
+
+async def _call_outs(
+    session: AsyncSession, calls: Sequence[LLMCallRecord]
+) -> list[CallOut]:
+    """Calls with their attempts in order; nothing of the prompts or replies."""
+    made: dict[int, list[AttemptOut]] = {call.id: [] for call in calls}
+    for row in await session.scalars(
+        select(LLMAttemptRecord)
+        .where(LLMAttemptRecord.call_id.in_(made))
+        .order_by(LLMAttemptRecord.id)
+    ):
+        made[row.call_id].append(AttemptOut.model_validate(row))
+    return [
+        CallOut(
+            id=call.id,
+            at=call.at,
+            run_id=call.run_id,
+            node=call.node,
+            district_id=call.district_id,
+            provider=call.provider,
+            model=call.model,
+            outcome=call.outcome,
+            latency_ms=call.latency_ms,
+            slot_wait_ms=call.slot_wait_ms,
+            attempts=made[call.id],
+        )
+        for call in calls
+    ]
 
 
 class LLMReport(BaseModel):
@@ -274,11 +304,6 @@ async def llm_report(_admin: AdminDep, session: SessionDep) -> LLMReport:
             .limit(RECENT_CALLS)
         )
     ).all()
-    made: dict[int, list[AttemptOut]] = {call.id: [] for call in recent}
-    for row in await session.scalars(
-        select(attempt).where(attempt.call_id.in_(made)).order_by(attempt.id)
-    ):
-        made[row.call_id].append(AttemptOut.model_validate(row))
 
     seconds = window.total_seconds()
     tokens = attempts.output_tokens
@@ -298,22 +323,7 @@ async def llm_report(_admin: AdminDep, session: SessionDep) -> LLMReport:
         output_tokens_per_second=None if tokens is None else tokens / seconds,
         p95_latency_ms=calls.latency,
         p95_slot_wait_ms=calls.slot_wait,
-        recent=[
-            CallOut(
-                id=call.id,
-                at=call.at,
-                run_id=call.run_id,
-                node=call.node,
-                district_id=call.district_id,
-                provider=call.provider,
-                model=call.model,
-                outcome=call.outcome,
-                latency_ms=call.latency_ms,
-                slot_wait_ms=call.slot_wait_ms,
-                attempts=made[call.id],
-            )
-            for call in recent
-        ],
+        recent=await _call_outs(session, recent),
     )
 
 
@@ -463,6 +473,12 @@ class Stage(BaseModel):
     started_at: dt.datetime
     duration_ms: int | None
     events: list[TimelineEvent]
+    # Model calls made in this step, oldest first; a district's retried and
+    # repaired calls follow one another. Empty for steps that use no model
+    calls: list[CallOut] = []
+    # Districts whose log shows a model reply but whose call was never stored:
+    # missing telemetry, as opposed to a step that made no call
+    unrecorded_districts: list[str] = []
 
 
 class RunTimeline(BaseModel):
@@ -476,12 +492,46 @@ class RunTimeline(BaseModel):
     complete: bool
 
 
+# The call node each model-using step records under
+STEP_NODE = {
+    "analyse_signals": "analyse",
+    "draft_alerts": "draft",
+    "write_urdu": "write_urdu",
+}
+# Events that can only follow a model reply
+MODEL_REPLY_EVENTS = {"assessment", "draft_checked", "urdu_checked"}
+
+
 def _cited(event: RunEvent) -> list[int] | None:
     if event.type == "signal_raised" and "snapshot_id" in event.payload:
         return [int(event.payload["snapshot_id"])]
     if event.type == "tool_result" and "snapshot_ids" in event.payload:
         return [int(i) for i in event.payload["snapshot_ids"]]
     return None
+
+
+async def _attach_calls(
+    session: AsyncSession, run_id: int, stages: list[Stage]
+) -> None:
+    """Put each model step's stored calls on its stage, and flag the unrecorded."""
+    stored = await session.scalars(
+        select(LLMCallRecord)
+        .where(LLMCallRecord.run_id == run_id)
+        .order_by(LLMCallRecord.id)
+    )
+    calls = await _call_outs(session, stored.all())
+    for stage in stages:
+        node = STEP_NODE.get(stage.name)
+        if node is None:
+            continue
+        stage.calls = [call for call in calls if call.node == node]
+        recorded = {call.district_id for call in stage.calls}
+        replied = {
+            str(event.payload["district_id"])
+            for event in stage.events
+            if event.type in MODEL_REPLY_EVENTS and "district_id" in event.payload
+        }
+        stage.unrecorded_districts = sorted(replied - recorded)
 
 
 @router.get("/runs/{run_id}/timeline")
@@ -554,6 +604,8 @@ async def run_timeline(
                 open_stage = None
         else:
             outside.append(item)
+
+    await _attach_calls(session, run_id, stages)
 
     seqs = [event.seq for event in log]
     missing = sorted(set(range(1, max(seqs, default=0) + 1)) - set(seqs))
