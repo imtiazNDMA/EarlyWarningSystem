@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ews.core.db import create_engine, create_session_factory
 from ews.core.logging import configure_logging
+from ews.core.metrics import serve
 from ews.core.settings import Settings, get_settings
 from ews.cycles.events import RunEventLog
 from ews.cycles.models import Run
@@ -140,6 +141,7 @@ async def _run_worker(settings: Settings) -> None:
 if __name__ == "__main__":
     settings = get_settings()
     configure_logging(settings.log_level)
+    serve(settings.metrics_port)
     if settings.cycle_interval_minutes == 0:
         logger.info("Scheduling is off (EWS_CYCLE_INTERVAL_MINUTES=0)")
     else:

@@ -33,6 +33,7 @@ from ews.analyst.assessment import HazardAssessment, assessed_signal
 from ews.analyst.tools import Toolbox
 from ews.core.db import create_engine, create_session_factory
 from ews.core.logging import bound_run_id, configure_logging
+from ews.core.metrics import CYCLE_SECONDS
 from ews.core.settings import Settings, get_settings
 from ews.cycles.events import RunEventLog, RunRecorder
 from ews.cycles.models import HazardSignal, Run
@@ -660,6 +661,9 @@ async def _finish(
     run.signal_count = signal_count
     run.error = error
     await session.commit()
+    CYCLE_SECONDS.labels(run.trigger, status).observe(
+        (run.finished_at - run.started_at).total_seconds()
+    )
     logger.info(
         "Run %s: %s districts, %s signals", status, district_count, signal_count
     )

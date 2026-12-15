@@ -1,5 +1,6 @@
 """FastAPI application factory."""
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
@@ -8,7 +9,9 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import func, select
 
+from ews.alerts.models import Alert
 from ews.api.routers import (
     air_quality,
     alerts,
@@ -24,6 +27,7 @@ from ews.api.routers import (
 )
 from ews.core.db import create_engine, create_session_factory
 from ews.core.logging import configure_logging
+from ews.core.metrics import AlertStatusCollector, register_alerts, serve
 from ews.core.settings import Settings, get_settings
 from ews.llm.gateway import LLMGateway
 from ews.sources.open_meteo import OpenMeteoForecastClient
@@ -54,9 +58,25 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     # The gateway sets its own timeout on each request
     app.state.llm_gateway = LLMGateway.from_settings(settings, http)
+
+    async def count_alerts() -> dict[str, int]:
+        async with app.state.session_factory() as session:
+            rows = await session.execute(
+                select(Alert.status, func.count()).group_by(Alert.status)
+            )
+            return {status: count for status, count in rows}
+
+    stop_counting = None
+    if serve(settings.metrics_port):
+        # Alerts are counted here alone, so the worker does not report them twice
+        stop_counting = register_alerts(
+            AlertStatusCollector(asyncio.get_running_loop(), count_alerts)
+        )
     try:
         yield
     finally:
+        if stop_counting is not None:
+            stop_counting()
         await http.aclose()
         await engine.dispose()
 
