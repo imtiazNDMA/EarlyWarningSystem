@@ -6,6 +6,7 @@ import {
   type EvalReportSummary,
   type LlmReport,
   type MonitoringOverview,
+  type RequestReport,
   type ProviderReport,
   type RunTimeline,
 } from '../../api/client'
@@ -88,5 +89,28 @@ export function useEvalReport(id: number) {
       if (!data) throw new ApiError('The evaluation report could not be loaded.', response.status)
       return data
     },
+  })
+}
+
+export type TrafficFilter = { minutes: number; method: string; route: string }
+
+/** Inbound API traffic by route over a bounded window, refreshed every minute. */
+export function useRequestReport(filter: TrafficFilter) {
+  return useQuery({
+    queryKey: ['monitoring', 'requests', filter],
+    queryFn: async (): Promise<RequestReport> => {
+      const { data, response } = await api.GET('/api/monitoring/requests', {
+        params: {
+          query: {
+            window_minutes: filter.minutes,
+            ...(filter.method ? { method: filter.method as 'GET' } : {}),
+            ...(filter.route ? { route: filter.route } : {}),
+          },
+        },
+      })
+      if (!data) throw new ApiError('The traffic report could not be loaded.', response.status)
+      return data
+    },
+    refetchInterval: 60 * 1000,
   })
 }

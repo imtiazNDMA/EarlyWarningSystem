@@ -35,6 +35,8 @@ services:
       FORWARDED_ALLOW_IPS: 172.30.57.10
       # /metrics for Prometheus on the compose network only: never published
       EWS_METRICS_PORT: 9100
+      # The traffic report in /monitoring queries Prometheus, never the browser
+      EWS_PROMETHEUS_URL: http://prometheus:9090
     ports:
       - "${EWS_API_PORT:-8000}:8000"
     networks: [default, proxy]
