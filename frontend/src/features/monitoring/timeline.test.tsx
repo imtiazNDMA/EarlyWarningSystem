@@ -27,6 +27,8 @@ function timeline(overrides: Partial<RunTimeline> = {}): RunTimeline {
         status: 'succeeded',
         started_at: AT,
         duration_ms: 812,
+        calls: [],
+        unrecorded_districts: [],
         events: [
           {
             seq: 2,
@@ -42,6 +44,8 @@ function timeline(overrides: Partial<RunTimeline> = {}): RunTimeline {
         status: 'failed',
         started_at: AT,
         duration_ms: 61200,
+        calls: [],
+        unrecorded_districts: [],
         events: [
           {
             seq: 3,
@@ -162,5 +166,74 @@ describe('RunTimelineView', () => {
     renderWithQuery(<RunTimelineView runId={7} />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded')
+  })
+})
+
+describe('RunTimelineView model calls', () => {
+  const attempt = {
+    kind: 'first' as const,
+    outcome: 'ok' as const,
+    status_code: 200,
+    duration_ms: 300,
+    prompt_tokens: 10,
+    completion_tokens: 5,
+  }
+  const call = {
+    id: 21,
+    at: AT,
+    run_id: 7,
+    node: 'draft',
+    district_id: 'lahore',
+    provider: 'lm_studio',
+    model: 'qwen',
+    outcome: 'ok' as const,
+    latency_ms: 900,
+    slot_wait_ms: 0,
+  }
+  const stage = (overrides: object) => ({
+    name: 'draft_alerts',
+    status: 'succeeded' as const,
+    started_at: AT,
+    duration_ms: 5,
+    events: [],
+    calls: [],
+    unrecorded_districts: [],
+    ...overrides,
+  })
+  const show = async (overrides: object) => {
+    fakeApi({
+      'GET /api/monitoring/runs/7/timeline': {
+        status: 200,
+        body: timeline({ stages: [stage(overrides)] }),
+      },
+    })
+    renderWithQuery(<RunTimelineView runId={7} />)
+    return within(await screen.findByRole('region', { name: 'Stage draft alerts' }))
+  }
+
+  it('keeps a retried and repaired draft together under its district', async () => {
+    const view = await show({
+      calls: [
+        { ...call, attempts: [{ id: 1, ...attempt, outcome: 'timeout' }, { id: 2, ...attempt, kind: 'retry' }] },
+        { ...call, id: 22, attempts: [{ id: 3, ...attempt }, { id: 4, ...attempt, kind: 'repair' }] },
+      ],
+    })
+
+    expect(view.getAllByText('lahore')).toHaveLength(1)
+    expect(view.getByText('Call 21 · ok · 900 ms · qwen')).toBeInTheDocument()
+    expect(view.getByText(/attempt 2 · retry · ok/)).toBeInTheDocument()
+    expect(view.getByText(/attempt 4 · repair · ok/)).toBeInTheDocument()
+  })
+
+  it('tells missing telemetry apart from a step that made no call', async () => {
+    const missing = await show({ calls: [], unrecorded_districts: ['lahore'] })
+    expect(missing.getByText(/Telemetry missing: .* lahore/)).toBeInTheDocument()
+    expect(missing.queryByText(/No model call was made/)).not.toBeInTheDocument()
+  })
+
+  it('says so when a model step made no call', async () => {
+    const none = await show({ calls: [], unrecorded_districts: [] })
+    expect(none.getByText('No model call was made in this step.')).toBeInTheDocument()
+    expect(none.queryByText(/Telemetry missing/)).not.toBeInTheDocument()
   })
 })

@@ -588,6 +588,10 @@
             "title": "Duration Ms",
             "type": "integer"
           },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
           "kind": {
             "enum": [
               "first",
@@ -635,6 +639,7 @@
           }
         },
         "required": [
+          "id",
           "kind",
           "outcome",
           "status_code",
@@ -3304,6 +3309,14 @@
       "Stage": {
         "description": "One step of the cycle graph and what happened inside it.",
         "properties": {
+          "calls": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CallOut"
+            },
+            "title": "Calls",
+            "type": "array"
+          },
           "duration_ms": {
             "anyOf": [
               {
@@ -3339,6 +3352,14 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "unrecorded_districts": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Unrecorded Districts",
+            "type": "array"
           }
         },
         "required": [
