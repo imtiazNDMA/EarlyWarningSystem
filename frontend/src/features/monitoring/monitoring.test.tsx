@@ -427,3 +427,80 @@ describe('MonitoringPage analyst behaviour evaluations', () => {
     expect(within(section).getByText('evidence ids 6')).toBeInTheDocument()
   })
 })
+
+describe('MonitoringPage traffic', () => {
+  const base = {
+    checked_at: '2026-12-15T09:00:00Z',
+    window_minutes: 60,
+    in_flight: 2,
+  }
+  const show = async (body: unknown) => {
+    fakeApi({
+      'GET /api/monitoring/llm': { status: 200, body: NO_CALLS },
+      'GET /api/auth/me': { status: 200, body: ADMIN },
+      'GET /api/monitoring/overview': { status: 200, body: overview() },
+      'GET /api/monitoring/requests': { status: 200, body },
+    })
+    renderWithQuery(<MonitoringPage />)
+    return within(await screen.findByRole('region', { name: 'Traffic' }))
+  }
+
+  it('shows requests, rate, p95 and error kinds by route, with streams apart', async () => {
+    const view = await show({
+      ...base,
+      status: 'ok',
+      summary: 'Last 60 minutes, from Prometheus.',
+      routes: [
+        {
+          route: '/api/alerts',
+          method: 'GET',
+          requests: 100,
+          per_second: 0.0278,
+          success: 90,
+          client_errors: 0,
+          server_errors: 6,
+          timeouts: 3,
+          cancelled: 1,
+          p95_seconds: 0.42,
+        },
+        {
+          route: '/api/districts',
+          method: 'GET',
+          requests: 20,
+          per_second: 0.0056,
+          success: 20,
+          client_errors: 0,
+          server_errors: 0,
+          timeouts: 0,
+          cancelled: 0,
+          p95_seconds: null,
+        },
+      ],
+      streams: [{ route: '/api/runs/{run_id}/events', streams: 4, p95_seconds: 120 }],
+    })
+
+    const table = await view.findByRole('table', { name: 'Requests by route' })
+    expect(within(table).getByText('GET /api/alerts')).toBeInTheDocument()
+    expect(within(table).getByText('420 ms')).toBeInTheDocument()
+    expect(within(table).getByText('6 server · 3 timeout · 1 cancelled · 0 client')).toBeInTheDocument()
+    // No measured duration is unknown, not 0 ms
+    expect(within(table).getByText('unknown')).toBeInTheDocument()
+    expect(view.getByText(/2 in flight now/)).toBeInTheDocument()
+    expect(view.getByText(/4 streams/)).toBeInTheDocument()
+    expect(view.getByText(/p95 open 120000 ms/)).toBeInTheDocument()
+  })
+
+  it('says why when the report is unavailable', async () => {
+    const view = await show({
+      ...base,
+      in_flight: null,
+      status: 'unavailable',
+      summary: 'Prometheus is not configured.',
+      routes: [],
+      streams: [],
+    })
+
+    expect(await view.findByText(/Prometheus is not configured/)).toBeInTheDocument()
+    expect(view.queryByRole('table')).not.toBeInTheDocument()
+  })
+})

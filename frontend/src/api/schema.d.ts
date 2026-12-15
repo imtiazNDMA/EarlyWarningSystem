@@ -428,6 +428,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/monitoring/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Request Report
+         * @description Requests, requests per second, errors and p95 by route over a recent window.
+         */
+        get: operations["request_report_api_monitoring_requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/monitoring/runs/{run_id}/timeline": {
         parameters: {
             query?: never;
@@ -1721,6 +1741,29 @@ export interface components {
             /** Weighted Calls Estimate */
             weighted_calls_estimate: number;
         };
+        /** RequestReport */
+        RequestReport: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** In Flight */
+            in_flight: number | null;
+            /** Routes */
+            routes: components["schemas"]["RouteTraffic"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "no_samples" | "unavailable";
+            /** Streams */
+            streams: components["schemas"]["StreamTraffic"][];
+            /** Summary */
+            summary: string;
+            /** Window Minutes */
+            window_minutes: number;
+        };
         /**
          * ReviewOut
          * @description One recorded decision.
@@ -1744,6 +1787,29 @@ export interface components {
             reason_category: ("wrong_hazard" | "wrong_severity" | "wrong_timing" | "wrong_area" | "evidence" | "wording" | "translation" | "other") | null;
             /** Reviewer Id */
             reviewer_id: number;
+        };
+        /** RouteTraffic */
+        RouteTraffic: {
+            /** Cancelled */
+            cancelled: number;
+            /** Client Errors */
+            client_errors: number;
+            /** Method */
+            method: string;
+            /** P95 Seconds */
+            p95_seconds: number | null;
+            /** Per Second */
+            per_second: number;
+            /** Requests */
+            requests: number;
+            /** Route */
+            route: string;
+            /** Server Errors */
+            server_errors: number;
+            /** Success */
+            success: number;
+            /** Timeouts */
+            timeouts: number;
         };
         /**
          * RunEventOut
@@ -1929,6 +1995,15 @@ export interface components {
              * @default []
              */
             unrecorded_districts: string[];
+        };
+        /** StreamTraffic */
+        StreamTraffic: {
+            /** P95 Seconds */
+            p95_seconds: number | null;
+            /** Route */
+            route: string;
+            /** Streams */
+            streams: number;
         };
         /** TimelineEvent */
         TimelineEvent: {
@@ -2705,6 +2780,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProviderReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_report_api_monitoring_requests_get: {
+        parameters: {
+            query?: {
+                window_minutes?: number;
+                route?: string | null;
+                method?: ("GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                ews_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestReport"];
                 };
             };
             /** @description Validation Error */
