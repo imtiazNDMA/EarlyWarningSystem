@@ -490,6 +490,15 @@ describe('MonitoringPage traffic', () => {
     expect(view.getByText(/p95 open 120000 ms/)).toBeInTheDocument()
   })
 
+  it('has a route pattern the browser can compile', async () => {
+    const view = await show({ ...base, status: 'no_samples', summary: 'None.' })
+    const pattern = view.getByRole('textbox', { name: 'Route contains' }).getAttribute('pattern')
+    // Browsers compile `pattern` with the v flag and silently ignore an invalid one
+    const regex = new RegExp(`^(?:${pattern})$`, 'v')
+    expect(regex.test('/api/runs/{run_id}/events')).toBe(true)
+    expect(regex.test('a b')).toBe(false)
+  })
+
   it('says why when the report is unavailable', async () => {
     const view = await show({
       ...base,

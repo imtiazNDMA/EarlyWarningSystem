@@ -2,15 +2,20 @@
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import StreamingResponse
 from httpx import ASGITransport, AsyncClient
 from prometheus_client import REGISTRY
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.routing import Route
 from starlette.types import Message, Receive, Scope, Send
 
 from ews.api.dependencies import get_prometheus
@@ -205,6 +210,51 @@ class TestCancellation:
         await run_asgi(disconnecting_stream, "/events")
 
         assert streams_of("unmatched", "cancelled") == before + 1
+
+    async def test_a_disconnect_is_seen_behind_an_http_middleware(self) -> None:
+        # BaseHTTPMiddleware closes the body itself after the client has gone
+        async def endless() -> AsyncIterator[bytes]:
+            while True:
+                yield b"data: 1\n\n"
+                await asyncio.sleep(0.01)
+
+        async def passthrough(request: Request, call_next: Any) -> Any:
+            return await call_next(request)
+
+        inner = Starlette(
+            routes=[
+                Route(
+                    "/events",
+                    lambda _: StreamingResponse(
+                        endless(), media_type="text/event-stream"
+                    ),
+                )
+            ],
+            middleware=[Middleware(BaseHTTPMiddleware, dispatch=passthrough)],
+        )
+        incoming = [{"type": "http.request", "body": b"", "more_body": False}]
+
+        async def receive() -> Message:
+            if incoming:
+                return incoming.pop()
+            await asyncio.sleep(0.05)
+            return {"type": "http.disconnect"}
+
+        async def send(_message: Message) -> None:
+            pass
+
+        scope: dict[str, Any] = {
+            "type": "http",
+            "method": "GET",
+            "path": "/events",
+            "query_string": b"",
+            "headers": [],
+        }
+        before = streams_of("/events", "cancelled")
+
+        await RequestMetricsMiddleware(inner)(scope, receive, send)
+
+        assert streams_of("/events", "cancelled") == before + 1
 
     async def test_a_cancelled_task_is_counted_and_still_cancelled(self) -> None:
         async def hang(_scope: Scope, _receive: Receive, _send: Send) -> None:

@@ -117,7 +117,7 @@ export function TrafficSection() {
             value={route}
             onChange={(e) => setRoute(e.target.value)}
             maxLength={100}
-            pattern="[A-Za-z0-9_/{}.\-]+"
+            pattern="[A-Za-z0-9_\/\{\}.\-]+"
             className="border border-line/40 bg-paper px-1 font-mono"
           />
         </label>

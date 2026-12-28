@@ -64,7 +64,8 @@ class _Request:
                 for name, value in message.get("headers", [])
             )
         elif message["type"] == "http.response.body":
-            self.finished = not message.get("more_body", False)
+            # BaseHTTPMiddleware still closes the body after the client has gone
+            self.finished = not (message.get("more_body", False) or self.disconnected)
 
     @property
     def outcome(self) -> str:
