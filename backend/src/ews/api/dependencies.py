@@ -8,6 +8,7 @@ from typing import Annotated
 from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ews.api.prometheus import PrometheusClient
 from ews.auth.models import User
 from ews.auth.service import ROLE_RANK, Role, user_for_token
 from ews.core.settings import Settings
@@ -53,7 +54,14 @@ def get_llm_gateway(request: Request) -> LLMGateway:
     return gateway
 
 
+def get_prometheus(request: Request) -> PrometheusClient | None:
+    """The Prometheus query client, or None when no server is configured."""
+    client: PrometheusClient | None = request.app.state.prometheus
+    return client
+
+
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
+PrometheusDep = Annotated[PrometheusClient | None, Depends(get_prometheus)]
 
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]

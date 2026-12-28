@@ -16,7 +16,7 @@ import logging
 from collections.abc import Callable, Coroutine, Iterator
 from typing import TYPE_CHECKING, Any
 
-from prometheus_client import Counter, Histogram, start_http_server
+from prometheus_client import Counter, Gauge, Histogram, start_http_server
 from prometheus_client.core import GaugeMetricFamily, Metric
 from prometheus_client.registry import REGISTRY, Collector
 
@@ -67,6 +67,33 @@ LLM_TOKENS = Counter(
     "ews_llm_tokens_total",
     "Reported model tokens",
     ["provider", "direction"],
+)
+
+# Requests are quick; a stream stays open for minutes, so the two are never mixed
+_REQUEST_SECONDS = (0.005, 0.025, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60)
+_STREAM_SECONDS = (1, 5, 15, 60, 180, 300, 600, 900)
+
+HTTP_REQUESTS = Counter(
+    "ews_http_requests_total",
+    "API requests by normalized route and how each ended",
+    ["route_template", "method", "outcome"],
+)
+HTTP_SECONDS = Histogram(
+    "ews_http_request_duration_seconds",
+    "API request entry to final body or failure, streams excluded",
+    ["route_template", "method", "outcome"],
+    buckets=_REQUEST_SECONDS,
+)
+HTTP_STREAM_SECONDS = Histogram(
+    "ews_http_stream_duration_seconds",
+    "How long a streamed response (server-sent events) stayed open",
+    ["route_template", "outcome"],
+    buckets=_STREAM_SECONDS,
+)
+HTTP_IN_FLIGHT = Gauge(
+    "ews_http_in_flight",
+    "API requests admitted and not yet finished",
+    ["service"],
 )
 
 _serving = False

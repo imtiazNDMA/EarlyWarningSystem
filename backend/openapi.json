@@ -2871,6 +2871,68 @@
         "title": "RequestOut",
         "type": "object"
       },
+      "RequestReport": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "in_flight": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Flight"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/RouteTraffic"
+            },
+            "title": "Routes",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "no_samples",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "streams": {
+            "items": {
+              "$ref": "#/components/schemas/StreamTraffic"
+            },
+            "title": "Streams",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "window_minutes": {
+            "title": "Window Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "summary",
+          "checked_at",
+          "window_minutes",
+          "in_flight",
+          "routes",
+          "streams"
+        ],
+        "title": "RequestReport",
+        "type": "object"
+      },
       "ReviewOut": {
         "description": "One recorded decision.",
         "properties": {
@@ -2938,6 +3000,71 @@
           "at"
         ],
         "title": "ReviewOut",
+        "type": "object"
+      },
+      "RouteTraffic": {
+        "properties": {
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "integer"
+          },
+          "client_errors": {
+            "title": "Client Errors",
+            "type": "integer"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "p95_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Seconds"
+          },
+          "per_second": {
+            "title": "Per Second",
+            "type": "number"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "route": {
+            "title": "Route",
+            "type": "string"
+          },
+          "server_errors": {
+            "title": "Server Errors",
+            "type": "integer"
+          },
+          "success": {
+            "title": "Success",
+            "type": "integer"
+          },
+          "timeouts": {
+            "title": "Timeouts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "route",
+          "method",
+          "requests",
+          "per_second",
+          "success",
+          "client_errors",
+          "server_errors",
+          "timeouts",
+          "cancelled",
+          "p95_seconds"
+        ],
+        "title": "RouteTraffic",
         "type": "object"
       },
       "RunEventOut": {
@@ -3398,6 +3525,36 @@
           "events"
         ],
         "title": "Stage",
+        "type": "object"
+      },
+      "StreamTraffic": {
+        "properties": {
+          "p95_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Seconds"
+          },
+          "route": {
+            "title": "Route",
+            "type": "string"
+          },
+          "streams": {
+            "title": "Streams",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "route",
+          "streams",
+          "p95_seconds"
+        ],
+        "title": "StreamTraffic",
         "type": "object"
       },
       "TimelineEvent": {
@@ -4764,6 +4921,111 @@
           }
         },
         "summary": "Provider Report",
+        "tags": [
+          "monitoring"
+        ]
+      }
+    },
+    "/api/monitoring/requests": {
+      "get": {
+        "description": "Requests, requests per second, errors and p95 by route over a recent window.",
+        "operationId": "request_report_api_monitoring_requests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "window_minutes",
+            "required": false,
+            "schema": {
+              "default": 60,
+              "maximum": 1440,
+              "minimum": 5,
+              "title": "Window Minutes",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "route",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "pattern": "^[A-Za-z0-9_/{}.\\-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Route"
+            }
+          },
+          {
+            "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "GET",
+                    "POST",
+                    "PUT",
+                    "PATCH",
+                    "DELETE",
+                    "HEAD",
+                    "OPTIONS"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Method"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "ews_session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ews Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Report",
         "tags": [
           "monitoring"
         ]

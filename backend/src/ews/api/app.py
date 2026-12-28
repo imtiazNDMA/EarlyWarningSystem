@@ -12,6 +12,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 
 from ews.alerts.models import Alert
+from ews.api.prometheus import PrometheusClient
+from ews.api.request_metrics import RequestMetricsMiddleware
 from ews.api.routers import (
     air_quality,
     alerts,
@@ -23,6 +25,7 @@ from ews.api.routers import (
     health,
     monitoring,
     review,
+    traffic,
     usage,
 )
 from ews.core.db import create_engine, create_session_factory
@@ -66,6 +69,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             )
             return {status: count for status, count in rows}
 
+    app.state.prometheus = (
+        PrometheusClient(
+            http, settings.prometheus_url, settings.health_check_timeout_seconds
+        )
+        if settings.prometheus_url
+        else None
+    )
     stop_counting = None
     if serve(settings.metrics_port):
         # Alerts are counted here alone, so the worker does not report them twice
@@ -93,6 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """
     app = FastAPI(title="Early Warning System API", lifespan=lifespan)
     app.state.settings = settings or get_settings()
+    app.state.prometheus = None
 
     # The boundary GeoJSON is large and compresses well
     app.add_middleware(GZipMiddleware, minimum_size=1024)
@@ -118,6 +129,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return JSONResponse({"detail": "Request body too large"}, status_code=413)
         return await call_next(request)
 
+    # Added last so it is outermost: it times every request, refused ones too
+    app.add_middleware(RequestMetricsMiddleware)
+
     app.include_router(health.router, prefix="/api")
     app.include_router(districts.router, prefix="/api")
     app.include_router(forecasts.router, prefix="/api")
@@ -128,5 +142,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(review.router, prefix="/api")
     app.include_router(evals.router, prefix="/api")
     app.include_router(monitoring.router, prefix="/api")
+    app.include_router(traffic.router, prefix="/api")
     app.include_router(usage.router, prefix="/api")
     return app

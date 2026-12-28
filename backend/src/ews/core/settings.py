@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     # Port each process serves /metrics on; 0 turns it off. Keep it unpublished
     metrics_port: int = Field(default=0, ge=0, le=65535)
+    # Where the backend queries Prometheus for the traffic report; unset turns it off
+    prometheus_url: str | None = None
     health_check_timeout_seconds: float = 3.0
     # Required in the X-Admin-Token header to trigger work; admin actions
     # are disabled while this is unset

@@ -8,6 +8,7 @@ import { LlmSection } from './LlmSection'
 import { ProvidersSection } from './ProvidersSection'
 import { useMonitoringOverview } from './queries'
 import { RunTimelineView } from './RunTimelineView'
+import { TrafficSection } from './TrafficSection'
 
 // Words carry the state; yellow, orange and red stay reserved for alert severity
 const STATUS_LABEL: Record<Panel['status'], string> = {
@@ -113,6 +114,9 @@ function Overview({ data, runId }: { data: MonitoringOverview; runId: number | n
       </div>
       <div className="mt-3">
         <ProvidersSection />
+      </div>
+      <div className="mt-3">
+        <TrafficSection />
       </div>
       <div className="mt-3">
         <EvalsSection />
