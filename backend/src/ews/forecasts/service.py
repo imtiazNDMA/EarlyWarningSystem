@@ -3,7 +3,6 @@
 import asyncio
 import datetime as dt
 import logging
-from collections.abc import Awaitable, Callable
 from itertools import batched
 from typing import Any
 
@@ -54,25 +53,6 @@ async def latest_snapshot(
     return (await session.scalars(statement)).first()
 
 
-async def current_forecast_snapshot(
-    session: AsyncSession,
-    client: OpenMeteoForecastClient,
-    district: District,
-    max_age: dt.timedelta,
-    days: int,
-) -> tuple[SourceSnapshot, bool]:
-    """Return a daily forecast snapshot for the district, fetching if needed.
-
-    See ``_current_snapshot`` for when it fetches and when it is stale.
-    """
-
-    async def fetch() -> dict[str, Any]:
-        (forecast,) = await client.fetch([(district.lat, district.lon)], days)
-        return forecast.payload
-
-    return await _current_snapshot(session, district, SOURCE, max_age, fetch)
-
-
 async def current_hourly_snapshot(
     session: AsyncSession,
     client: OpenMeteoForecastClient,
@@ -81,24 +61,6 @@ async def current_hourly_snapshot(
     days: int,
 ) -> tuple[SourceSnapshot, bool]:
     """Return an hourly forecast snapshot for the district, fetching if needed.
-
-    See ``_current_snapshot`` for when it fetches and when it is stale.
-    """
-
-    async def fetch() -> dict[str, Any]:
-        return await client.fetch_hourly((district.lat, district.lon), days)
-
-    return await _current_snapshot(session, district, HOURLY_SOURCE, max_age, fetch)
-
-
-async def _current_snapshot(
-    session: AsyncSession,
-    district: District,
-    source: str,
-    max_age: dt.timedelta,
-    fetch: Callable[[], Awaitable[dict[str, Any]]],
-) -> tuple[SourceSnapshot, bool]:
-    """Return a snapshot of the source for the district, fetching if needed.
 
     A stored snapshot younger than ``max_age`` is returned as it is. Otherwise a
     new one is fetched and stored. If the source is down, the stored snapshot is
@@ -111,24 +73,24 @@ async def _current_snapshot(
         SourceError: If the source fails and nothing is stored for the district
     """
     now = dt.datetime.now(dt.UTC)
-    stored = await latest_snapshot(session, district.id, source)
+    stored = await latest_snapshot(session, district.id, HOURLY_SOURCE)
     if stored is not None and now - stored.fetched_at < max_age:
         return stored, False
 
     try:
-        payload = await fetch()
+        payload = await client.fetch_hourly((district.lat, district.lon), days)
     except SourceError:
         if stored is None:
             raise
         logger.warning(
             "Serving %s for %s fetched at %s because the source failed",
-            source,
+            HOURLY_SOURCE,
             district.id,
             stored.fetched_at.isoformat(),
         )
         return stored, True
 
-    fresh = await store_snapshot(session, district.id, source, payload, now)
+    fresh = await store_snapshot(session, district.id, HOURLY_SOURCE, payload, now)
     return fresh, False
 
 

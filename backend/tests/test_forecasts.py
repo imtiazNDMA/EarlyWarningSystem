@@ -19,12 +19,17 @@ LAHORE_PAYLOAD = RECORDED_FORECAST
 class TestDistrictForecast:
     """Test cases for GET /api/districts/{id}/forecast"""
 
-    @pytest.mark.usefixtures("upstream")
-    async def test_fetches_and_returns_the_forecast(self, client: AsyncClient) -> None:
+    async def test_returns_a_fresh_stored_forecast(
+        self, client: AsyncClient, upstream: Upstream, db_session: AsyncSession
+    ) -> None:
+        fetched_at = datetime.now(UTC)
+        await store_snapshot(db_session, "lahore", SOURCE, LAHORE_PAYLOAD, fetched_at)
         response = await client.get("/api/districts/lahore/forecast")
 
         body = response.json()
         assert response.status_code == 200
+        assert upstream.calls == 0
+        assert datetime.fromisoformat(body["fetched_at"]) == fetched_at
         assert body["district_id"] == "lahore"
         assert body["source"] == "open-meteo-forecast"
         assert body["stale"] is False
@@ -42,63 +47,33 @@ class TestDistrictForecast:
         }
         assert len(body["days"]) == 3
 
-    @pytest.mark.usefixtures("upstream")
-    async def test_fetch_is_stored_as_a_snapshot(
-        self, client: AsyncClient, db_session: AsyncSession
-    ) -> None:
-        await client.get("/api/districts/lahore/forecast")
-
-        snapshot = (await db_session.scalars(select(SourceSnapshot))).one()
-        assert snapshot.district_id == "lahore"
-        assert snapshot.source == SOURCE
-        assert snapshot.payload == LAHORE_PAYLOAD
-        assert datetime.now(UTC) - snapshot.fetched_at < timedelta(minutes=1)
-
-    async def test_recent_snapshot_is_reused(
-        self, client: AsyncClient, upstream: Upstream
-    ) -> None:
-        await client.get("/api/districts/lahore/forecast")
-        await client.get("/api/districts/lahore/forecast")
-
-        assert upstream.calls == 1
-
-    async def test_old_snapshot_is_refreshed(
+    async def test_returns_the_latest_stale_snapshot_without_refreshing(
         self, client: AsyncClient, upstream: Upstream, db_session: AsyncSession
     ) -> None:
         yesterday = datetime.now(UTC) - timedelta(days=1)
         await store_snapshot(db_session, "lahore", SOURCE, LAHORE_PAYLOAD, yesterday)
-
-        response = await client.get("/api/districts/lahore/forecast")
-
-        assert upstream.calls == 1
-        assert response.json()["stale"] is False
-
-    async def test_old_snapshot_is_served_when_the_source_is_down(
-        self, client: AsyncClient, upstream: Upstream, db_session: AsyncSession
-    ) -> None:
-        yesterday = datetime.now(UTC) - timedelta(days=1)
-        await store_snapshot(db_session, "lahore", SOURCE, LAHORE_PAYLOAD, yesterday)
-        upstream.failing = True
+        await store_snapshot(
+            db_session, "lahore", SOURCE, LAHORE_PAYLOAD, yesterday - timedelta(days=1)
+        )
 
         response = await client.get("/api/districts/lahore/forecast")
 
         body = response.json()
         assert response.status_code == 200
+        assert upstream.calls == 0
         assert body["stale"] is True
         assert datetime.fromisoformat(body["fetched_at"]) == yesterday
         assert len(body["days"]) == 3
 
-    async def test_source_down_with_no_snapshot_is_a_bad_gateway(
+    async def test_missing_snapshot_is_unavailable_without_fetching(
         self, client: AsyncClient, upstream: Upstream
     ) -> None:
-        upstream.failing = True
-
         response = await client.get("/api/districts/lahore/forecast")
 
-        assert response.status_code == 502
+        assert upstream.calls == 0
+        assert response.status_code == 503
         assert response.json() == {
-            "detail": "The forecast source is unavailable and no earlier forecast "
-            "is stored for this district."
+            "detail": "No daily forecast has been stored for this district yet."
         }
 
     async def test_unknown_district_is_not_found(

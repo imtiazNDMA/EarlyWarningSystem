@@ -9,9 +9,10 @@ from pydantic import BaseModel, ValidationError
 from ews.api.dependencies import ForecastClientDep, SessionDep, SettingsDep
 from ews.districts.models import District
 from ews.forecasts.meteogram import Meteogram, Model
-from ews.forecasts.service import current_forecast_snapshot, current_hourly_snapshot
+from ews.forecasts.service import current_hourly_snapshot, latest_snapshot
 from ews.sources.errors import SourceError
 from ews.sources.open_meteo import (
+    SOURCE,
     DailyForecast,
     HourlyForecast,
     parse_daily,
@@ -53,7 +54,7 @@ class ForecastOut(BaseModel):
     district_id: str
     source: str
     fetched_at: dt.datetime
-    # True when the source could not be reached and an older forecast is shown
+    # True when the stored forecast has reached the configured maximum age
     stale: bool
     days: list[DailyForecast]
 
@@ -84,8 +85,8 @@ async def _district(session: SessionDep, district_id: str) -> District:
     "/{district_id}/forecast",
     responses={
         status.HTTP_404_NOT_FOUND: {"description": "Unknown district"},
-        status.HTTP_502_BAD_GATEWAY: {
-            "description": "Forecast source unavailable and nothing stored"
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "No daily forecast stored for this district yet"
         },
     },
 )
@@ -93,34 +94,22 @@ async def district_forecast(
     district_id: str,
     session: SessionDep,
     settings: SettingsDep,
-    client: ForecastClientDep,
 ) -> ForecastOut:
-    """Latest daily forecast for a district, refreshed when it is too old."""
+    """Latest stored daily forecast for a district."""
     district = await _district(session, district_id)
-
-    try:
-        snapshot, stale = await current_forecast_snapshot(
-            session,
-            client,
-            district,
-            max_age=dt.timedelta(seconds=settings.forecast_max_age_seconds),
-            days=settings.forecast_days,
-        )
-    except SourceError as error:
+    snapshot = await latest_snapshot(session, district.id, SOURCE)
+    if snapshot is None:
         raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=(
-                "The forecast source is unavailable and no earlier forecast is "
-                "stored for this district."
-            ),
-        ) from error
-    await session.commit()
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No daily forecast has been stored for this district yet.",
+        )
+    age = dt.datetime.now(dt.UTC) - snapshot.fetched_at
 
     return ForecastOut(
         district_id=district.id,
         source=snapshot.source,
         fetched_at=snapshot.fetched_at,
-        stale=stale,
+        stale=age >= dt.timedelta(seconds=settings.forecast_max_age_seconds),
         days=parse_daily(snapshot.payload),
     )
 

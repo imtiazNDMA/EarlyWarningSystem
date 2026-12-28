@@ -1,17 +1,11 @@
 import { type ReactNode, useMemo, useState } from 'react'
 
 import type { Forecast, Signal } from '../../api/client'
+import { pkt } from '../../lib/pkt'
 import { hazardLabel, LEVEL_COLOURS, LEVEL_LABELS } from '../signals/signals'
 import { snowLine } from './hourly'
 import { condition, dayLabel, degrees, hazardDays } from './weather'
 import { WeekWheel } from './WeekWheel'
-
-const FETCHED = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-})
 
 function amount(value: number | null): string {
   return value === null ? '–' : value.toFixed(1)
@@ -64,12 +58,21 @@ export function ForecastView({
     0,
   )
   const day = days[preview ?? selected] ?? days[0]
+  const fetched = (
+    <p className="mb-2 text-xs text-ink/75">
+      Open-Meteo forecast, fetched <time dateTime={forecast.fetched_at}>{pkt(forecast.fetched_at)}</time>
+    </p>
+  )
 
   if (!day) {
-    return <p className="text-sm text-ink/70">The forecast source returned no days.</p>
+    return (
+      <>
+        {fetched}
+        <p className="text-sm text-ink/70">The forecast source returned no days.</p>
+      </>
+    )
   }
 
-  const fetched = FETCHED.format(new Date(forecast.fetched_at))
   const hazard = hazards.get(day.date)
 
   function select(index: number) {
@@ -82,11 +85,12 @@ export function ForecastView({
     <div>
       {forecast.stale && (
         <p role="status" className="mb-3 border-l-2 border-ink pl-2 text-sm text-ink">
-          The forecast source cannot be reached. This forecast was fetched on {fetched}.
+          This forecast is out of date.
         </p>
       )}
 
       <h3 className="type-display mb-2 text-lg leading-tight text-ink">This week</h3>
+      {fetched}
       <WeekWheel
         days={days}
         selected={selected}
@@ -153,7 +157,6 @@ export function ForecastView({
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs text-ink/50">Open-Meteo forecast, fetched {fetched}</p>
         </details>
         <a
           className="inline-block text-sm text-ink/75 underline hover:text-ink"

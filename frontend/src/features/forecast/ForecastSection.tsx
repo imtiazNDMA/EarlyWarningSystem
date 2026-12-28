@@ -14,7 +14,6 @@ function useForecast(districtId: string) {
       if (error) throw new Error('The forecast could not be loaded.')
       return data
     },
-    // The backend refreshes its own copy; no need to ask again for a while
     staleTime: 5 * 60 * 1000,
     retry: false,
   })
@@ -42,9 +41,7 @@ export function ForecastSection({ districtId, selectedDay, onSelectDay, signals 
   if (forecast.isError) {
     return (
       <div role="alert">
-        <p className="text-sm text-ink">
-          The forecast could not be loaded. The forecast source may be unavailable.
-        </p>
+        <p className="text-sm text-ink">No daily forecast is available right now.</p>
         <button
           type="button"
           onClick={() => forecast.refetch()}
