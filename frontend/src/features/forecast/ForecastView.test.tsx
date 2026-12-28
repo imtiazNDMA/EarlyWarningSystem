@@ -191,21 +191,18 @@ describe('ForecastView', () => {
       />,
     )
 
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'The forecast source cannot be reached. This forecast was fetched on',
-    )
+    expect(screen.getByRole('status')).toHaveTextContent('This forecast is out of date.')
+    expect(screen.getByText(/7 Oct, 09:30 PKT/)).toBeVisible()
   })
 
-  it('credits Open-Meteo beside the figures and keeps the fetch time in the table', async () => {
+  it('credits Open-Meteo and shows the fetch time without opening the table', () => {
     render(<ForecastView forecast={forecast([day('2026-10-08')])} />)
 
     expect(screen.getByRole('link', { name: 'Open-Meteo.com' })).toHaveAttribute(
       'href',
       'https://open-meteo.com/',
     )
-    expect(screen.getByText(/Open-Meteo forecast, fetched/)).not.toBeVisible()
-    await userEvent.click(screen.getByText('Show as a table'))
-    expect(screen.getByText(/Open-Meteo forecast, fetched/)).toBeVisible()
+    expect(screen.getByText(/8 Oct, 14:00 PKT/)).toBeVisible()
   })
 
   it('shows what it is given under the day, above the footer', () => {

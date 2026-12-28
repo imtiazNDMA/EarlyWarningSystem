@@ -4397,7 +4397,7 @@
     },
     "/api/districts/{district_id}/forecast": {
       "get": {
-        "description": "Latest daily forecast for a district, refreshed when it is too old.",
+        "description": "Latest stored daily forecast for a district.",
         "operationId": "district_forecast_api_districts__district_id__forecast_get",
         "parameters": [
           {
@@ -4434,8 +4434,8 @@
             },
             "description": "Validation Error"
           },
-          "502": {
-            "description": "Forecast source unavailable and nothing stored"
+          "503": {
+            "description": "No daily forecast stored for this district yet"
           }
         },
         "summary": "District Forecast",

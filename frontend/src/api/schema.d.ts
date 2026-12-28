@@ -217,7 +217,7 @@ export interface paths {
         };
         /**
          * District Forecast
-         * @description Latest daily forecast for a district, refreshed when it is too old.
+         * @description Latest stored daily forecast for a district.
          */
         get: operations["district_forecast_api_districts__district_id__forecast_get"];
         put?: never;
@@ -2470,8 +2470,8 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Forecast source unavailable and nothing stored */
-            502: {
+            /** @description No daily forecast stored for this district yet */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
