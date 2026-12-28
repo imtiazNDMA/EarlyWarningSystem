@@ -136,6 +136,12 @@ npm run generate:api
   of http(s) origins, never `*`) is empty by default because the browser calls the API
   through the same-origin `/api` proxy. Bodies over `EWS_MAX_REQUEST_BYTES` get 413 and
   string filters in query parameters carry a `max_length`.
+- `ews.screening.quality` checks every district's values before screening (coverage,
+  missing, range, horizon, duplicate). Failures are `data_quality` run events, served by
+  `GET /api/districts/{id}/data-quality`. A failing hazard is insufficient, not calm:
+  impossible values are blanked, valid days can still raise a warning, and the
+  lifecycle never cancels or downgrades on it (expiry still applies). The bounds in
+  `quality.BOUNDS` are provisional.
 - Screening and lifecycle decisions are pure logic. Thresholds are loaded from
   `ews/screening/data/thresholds.yaml`.
 - Alerts are append-only. Lifecycle changes end old records and create replacements;

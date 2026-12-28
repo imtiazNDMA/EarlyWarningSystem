@@ -1162,6 +1162,35 @@
         "title": "DailyForecast",
         "type": "object"
       },
+      "DataQualityOut": {
+        "description": "What the latest successful cycle could not trust about a district.",
+        "properties": {
+          "insufficient": {
+            "items": {
+              "$ref": "#/components/schemas/InsufficientHazard"
+            },
+            "title": "Insufficient",
+            "type": "array"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          }
+        },
+        "required": [
+          "run_id",
+          "insufficient"
+        ],
+        "title": "DataQualityOut",
+        "type": "object"
+      },
       "DistrictOut": {
         "description": "A district in the registry.",
         "properties": {
@@ -2132,6 +2161,28 @@
         "title": "HourlyForecastOut",
         "type": "object"
       },
+      "InsufficientHazard": {
+        "description": "A hazard the latest cycle could not assess properly for a district.",
+        "properties": {
+          "checks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "hazard": {
+            "title": "Hazard",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hazard",
+          "checks"
+        ],
+        "title": "InsufficientHazard",
+        "type": "object"
+      },
       "LLMReport": {
         "description": "Inference over the window. Rates are averages across the whole window,\nidle time included; they are not the model's decoding speed.",
         "properties": {
@@ -3092,6 +3143,7 @@
               "step_failed",
               "source_fetched",
               "signal_raised",
+              "data_quality",
               "analysis_started",
               "tool_called",
               "tool_result",
@@ -3591,6 +3643,7 @@
               "step_failed",
               "source_fetched",
               "signal_raised",
+              "data_quality",
               "analysis_started",
               "tool_called",
               "tool_result",
@@ -4392,6 +4445,49 @@
         "summary": "District Air Quality",
         "tags": [
           "air quality"
+        ]
+      }
+    },
+    "/api/districts/{district_id}/data-quality": {
+      "get": {
+        "description": "Hazards with insufficient data; an empty list means every check passed.",
+        "operationId": "district_data_quality_api_districts__district_id__data_quality_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "district_id",
+            "required": true,
+            "schema": {
+              "title": "District Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataQualityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "District Data Quality",
+        "tags": [
+          "districts"
         ]
       }
     },

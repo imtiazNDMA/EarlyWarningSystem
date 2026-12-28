@@ -4,14 +4,15 @@ import asyncio
 import dataclasses
 import datetime as dt
 import logging
-from collections.abc import Sequence
-from typing import TypedDict, cast
+from collections.abc import Callable, Sequence
+from typing import Any, TypedDict, cast
 
 import httpx
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,6 +44,12 @@ from ews.drafting.urdu import write_urdu
 from ews.drafting.verifier import Facts
 from ews.forecasts.service import ingest_all_forecasts
 from ews.llm.gateway import LLMGateway, ModelAvailability
+from ews.screening.quality import (
+    Problem,
+    check_coverage,
+    check_days,
+    check_duplicates,
+)
 from ews.screening.rules import LEVELS, DailyValue, HazardRule, Signal, screen
 from ews.screening.thresholds import load_rules
 from ews.sources.errors import SourceError
@@ -362,32 +369,91 @@ class _Cycle:
         air_quality_rules = [rule for rule in self._rules if rule.metric == air_metric]
 
         async with self._recorder.step("screen_weather") as outcome:
-            for snapshot in self._snapshots:
-                await self._screen_snapshot(
-                    snapshot, parse_daily(snapshot.payload), weather_rules
-                )
+            await self._screen_source(
+                self._snapshots,
+                parse_daily,
+                weather_rules,
+                self._settings.forecast_days,
+            )
             weather_signals = self._signal_count()
             outcome["signals"] = weather_signals
 
         if self._air_snapshots:
             async with self._recorder.step("screen_air_quality") as outcome:
-                for snapshot in self._air_snapshots:
-                    await self._screen_snapshot(
-                        snapshot,
-                        parse_air_quality_daily(snapshot.payload),
-                        air_quality_rules,
-                    )
+                await self._screen_source(
+                    self._air_snapshots,
+                    parse_air_quality_daily,
+                    air_quality_rules,
+                    # The last day is normally incomplete, and is left out
+                    self._settings.air_quality_forecast_days - 1,
+                )
                 outcome["signals"] = self._signal_count() - weather_signals
+        else:
+            await self._report_uncovered([], air_quality_rules)
         return {"signal_count": self._signal_count()}
 
     def _signal_count(self) -> int:
         return sum(len(screened.signals) for screened in self._screenings)
+
+    async def _screen_source(
+        self,
+        snapshots: Sequence[SourceSnapshot],
+        parse: Callable[[dict[str, Any]], Sequence[BaseModel]],
+        rules: Sequence[HazardRule],
+        expected_days: int,
+    ) -> None:
+        """Check each district's data, record what failed, and screen the rest."""
+        covered = [snapshot.district_id for snapshot in snapshots]
+        duplicated = set(check_duplicates(covered))
+        await self._report_uncovered(covered, rules)
+        screened: set[str] = set()
+        for snapshot in snapshots:
+            district_id = snapshot.district_id
+            if district_id in screened:
+                continue
+            screened.add(district_id)
+            days, problems = check_days(
+                parse(snapshot.payload), [r.metric for r in rules], expected_days
+            )
+            if district_id in duplicated:
+                problems.append(Problem("duplicate", None))
+            insufficient = set()
+            for rule in rules:
+                checks = [p.check for p in problems if p.metric in (None, rule.metric)]
+                if checks:
+                    insufficient.add(rule.hazard)
+                    await self._recorder.emit(
+                        "data_quality",
+                        district_id=district_id,
+                        hazard=rule.hazard,
+                        checks=checks,
+                    )
+            await self._screen_snapshot(
+                snapshot,
+                cast("Sequence[DailyValue]", days),
+                rules,
+                frozenset(insufficient),
+            )
+
+    async def _report_uncovered(
+        self, covered: Sequence[str], rules: Sequence[HazardRule]
+    ) -> None:
+        """Record the districts a source gave nothing for."""
+        for district_id in check_coverage(sorted(self._districts), covered):
+            for rule in rules:
+                await self._recorder.emit(
+                    "data_quality",
+                    district_id=district_id,
+                    hazard=rule.hazard,
+                    checks=["coverage"],
+                )
 
     async def _screen_snapshot(
         self,
         snapshot: SourceSnapshot,
         days: Sequence[DailyValue],
         rules: Sequence[HazardRule],
+        insufficient: frozenset[str],
     ) -> None:
         """Screen one district's snapshot and store what it raised."""
         province = self._districts[snapshot.district_id].province
@@ -422,6 +488,7 @@ class _Cycle:
                 signals,
                 frozenset(rule.hazard for rule in rules),
                 forecast_issued_at=snapshot.fetched_at,
+                insufficient=insufficient,
             )
         )
 

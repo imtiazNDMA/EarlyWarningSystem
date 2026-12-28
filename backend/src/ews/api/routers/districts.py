@@ -7,6 +7,8 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 
 from ews.api.dependencies import SessionDep
+from ews.cycles.models import RunEvent
+from ews.cycles.service import latest_successful_run
 from ews.districts.models import District
 from ews.districts.registry import packaged_boundaries
 from ews.forecasts.ecmwf import RainfallComparison, read_comparison
@@ -108,3 +110,49 @@ async def district_boundaries(session: SessionDep) -> BoundaryCollection:
             )
         )
     return BoundaryCollection(features=features)
+
+
+class InsufficientHazard(BaseModel):
+    """A hazard the latest cycle could not assess properly for a district."""
+
+    hazard: str
+    # The checks that failed: coverage, missing, range, horizon or duplicate
+    checks: list[str]
+
+
+class DataQualityOut(BaseModel):
+    """What the latest successful cycle could not trust about a district."""
+
+    # Null before the first successful cycle
+    run_id: int | None
+    insufficient: list[InsufficientHazard]
+
+
+@router.get("/{district_id}/data-quality")
+async def district_data_quality(
+    district_id: str, session: SessionDep
+) -> DataQualityOut:
+    """Hazards with insufficient data; an empty list means every check passed."""
+    if await session.get(District, district_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown district")
+    run = await latest_successful_run(session)
+    if run is None:
+        return DataQualityOut(run_id=None, insufficient=[])
+    events = await session.scalars(
+        select(RunEvent)
+        .where(
+            RunEvent.run_id == run.id,
+            RunEvent.type == "data_quality",
+            RunEvent.payload["district_id"].astext == district_id,
+        )
+        .order_by(RunEvent.seq)
+    )
+    return DataQualityOut(
+        run_id=run.id,
+        insufficient=[
+            InsufficientHazard(
+                hazard=event.payload["hazard"], checks=event.payload["checks"]
+            )
+            for event in events
+        ],
+    )

@@ -51,6 +51,26 @@ describe('DistrictSummary', () => {
     expect(screen.queryByText('Severe heavy rain alert for Lahore')).not.toBeInTheDocument()
   })
 
+  it('says insufficient data, not None, when a hazard could not be assessed', () => {
+    render(<DistrictSummary alerts={[]} airQuality={AIR} insufficient={['heavy_rain']} />)
+
+    expect(screen.getByTestId('alerts-tile')).toHaveTextContent('Insufficient data')
+    expect(screen.getByTestId('alerts-tile')).not.toHaveTextContent('None')
+    expect(screen.getByRole('status')).toHaveTextContent('heavy rain')
+  })
+
+  it('keeps the warning beside an active alert', () => {
+    render(<DistrictSummary alerts={[ALERT]} airQuality={AIR} insufficient={['strong_wind']} />)
+
+    expect(screen.getByRole('status')).toHaveTextContent('strong wind')
+  })
+
+  it('waits for the data check before saying None', () => {
+    render(<DistrictSummary alerts={[]} airQuality={AIR} insufficient={null} />)
+
+    expect(screen.getByTestId('alerts-tile')).toHaveTextContent('…')
+  })
+
   it('lists the alerts at full width instead of the tile', () => {
     render(<DistrictSummary alerts={[ALERT]} airQuality={AIR} />)
 

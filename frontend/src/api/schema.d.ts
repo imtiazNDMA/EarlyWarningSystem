@@ -208,6 +208,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/districts/{district_id}/data-quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * District Data Quality
+         * @description Hazards with insufficient data; an empty list means every check passed.
+         */
+        get: operations["district_data_quality_api_districts__district_id__data_quality_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/districts/{district_id}/forecast": {
         parameters: {
             query?: never;
@@ -1120,6 +1140,16 @@ export interface components {
             wind_speed_max_kmh: number | null;
         };
         /**
+         * DataQualityOut
+         * @description What the latest successful cycle could not trust about a district.
+         */
+        DataQualityOut: {
+            /** Insufficient */
+            insufficient: components["schemas"]["InsufficientHazard"][];
+            /** Run Id */
+            run_id: number | null;
+        };
+        /**
          * DistrictOut
          * @description A district in the registry.
          */
@@ -1436,6 +1466,16 @@ export interface components {
             source: string;
             /** Stale */
             stale: boolean;
+        };
+        /**
+         * InsufficientHazard
+         * @description A hazard the latest cycle could not assess properly for a district.
+         */
+        InsufficientHazard: {
+            /** Checks */
+            checks: string[];
+            /** Hazard */
+            hazard: string;
         };
         /**
          * LLMReport
@@ -1831,7 +1871,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "run_started" | "step_started" | "step_finished" | "step_failed" | "source_fetched" | "signal_raised" | "analysis_started" | "tool_called" | "tool_result" | "assessment" | "analysis_failed" | "analysis_skipped" | "draft_checked" | "draft_failed" | "alert_held" | "urdu_checked" | "urdu_failed" | "urdu_skipped" | "quota_warning" | "error" | "run_finished";
+            type: "run_started" | "step_started" | "step_finished" | "step_failed" | "source_fetched" | "signal_raised" | "data_quality" | "analysis_started" | "tool_called" | "tool_result" | "assessment" | "analysis_failed" | "analysis_skipped" | "draft_checked" | "draft_failed" | "alert_held" | "urdu_checked" | "urdu_failed" | "urdu_skipped" | "quota_warning" | "error" | "run_finished";
         };
         /**
          * RunOut
@@ -2023,7 +2063,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "run_started" | "step_started" | "step_finished" | "step_failed" | "source_fetched" | "signal_raised" | "analysis_started" | "tool_called" | "tool_result" | "assessment" | "analysis_failed" | "analysis_skipped" | "draft_checked" | "draft_failed" | "alert_held" | "urdu_checked" | "urdu_failed" | "urdu_skipped" | "quota_warning" | "error" | "run_finished";
+            type: "run_started" | "step_started" | "step_finished" | "step_failed" | "source_fetched" | "signal_raised" | "data_quality" | "analysis_started" | "tool_called" | "tool_result" | "assessment" | "analysis_failed" | "analysis_skipped" | "draft_checked" | "draft_failed" | "alert_held" | "urdu_checked" | "urdu_failed" | "urdu_skipped" | "quota_warning" | "error" | "run_finished";
         };
         /**
          * Transition
@@ -2422,6 +2462,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    district_data_quality_api_districts__district_id__data_quality_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                district_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataQualityOut"];
+                };
             };
             /** @description Validation Error */
             422: {
