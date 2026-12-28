@@ -18,7 +18,7 @@ import { DistrictMap, type MapFocus } from './features/districts/DistrictMap'
 import { DistrictPanel } from './features/districts/DistrictPanel'
 import { DistrictSummary } from './features/districts/DistrictSummary'
 import { DistrictPicker } from './features/districts/DistrictPicker'
-import { useDistrictBoundaries, useDistricts } from './features/districts/queries'
+import { useDataQuality, useDistrictBoundaries, useDistricts } from './features/districts/queries'
 import { ForecastSection } from './features/forecast/ForecastSection'
 import { DayStrip } from './features/hazards/DayStrip'
 import { forecastDays, hazardMarks } from './features/hazards/hazards'
@@ -84,6 +84,7 @@ function MapPage() {
   const selectedDistrict = districts.data?.find(
     (district) => district.feature_id === selectedFeatureId,
   )
+  const dataQuality = useDataQuality(selectedDistrict?.id)
 
   const byDistrict = useMemo(() => alertsByDistrict(activeAlerts.data ?? []), [activeAlerts.data])
   // Each map layer marks its own kind of alert: weather as fill, air quality as outline
@@ -312,7 +313,8 @@ function MapPage() {
               <>
                 <DistrictSummary
                   alerts={activeAlerts.data && (byDistrict.get(selectedDistrict.id) ?? [])}
-                  alertsFailed={activeAlerts.isError}
+                  alertsFailed={activeAlerts.isError || dataQuality.isError}
+                  insufficient={dataQuality.isPending ? null : (dataQuality.data ?? [])}
                   airQuality={airQualityByDistrict.get(selectedDistrict.id)}
                   onOpenRun={openRun}
                 />

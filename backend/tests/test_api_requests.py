@@ -68,7 +68,7 @@ class TestRequestLog:
         assert (first.attempt, first.status_code, first.outcome) == (1, 200, "ok")
         assert first.caller == "api"
         assert first.variable_count == 9
-        assert first.days == 7
+        assert first.days == 3
         assert first.response_bytes is not None
         assert first.response_bytes > 0
         # The endpoint, never the query string

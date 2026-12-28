@@ -32,3 +32,20 @@ export function useDistrictBoundaries() {
     ...STATIC_DATA,
   })
 }
+
+/** Hazards the last cycle could not assess for one district. */
+export function useDataQuality(districtId: string | undefined) {
+  return useQuery({
+    queryKey: ['districts', districtId, 'data-quality'],
+    enabled: districtId !== undefined,
+    queryFn: async (): Promise<string[]> => {
+      const { data, error } = await api.GET('/api/districts/{district_id}/data-quality', {
+        params: { path: { district_id: districtId! } },
+      })
+      if (error) throw new Error('The data check could not be loaded.')
+      return data.insufficient.map((row) => row.hazard)
+    },
+    // A cycle can change it, so it is asked again like the alerts
+    refetchInterval: 5 * 60 * 1000,
+  })
+}

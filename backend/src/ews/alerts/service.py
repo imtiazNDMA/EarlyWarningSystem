@@ -4,7 +4,7 @@ import datetime as dt
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,7 +22,7 @@ from ews.alerts.models import Alert, AlertReview
 from ews.alerts.text import AlertText, write_alert_text
 from ews.alerts.times import window
 from ews.districts.models import District
-from ews.screening.rules import DailyValue, Signal
+from ews.screening.rules import LEVELS, DailyValue, Level, Signal
 from ews.screening.thresholds import thresholds_version
 
 # A superseded alert is ended when a reviewer approves its replacement
@@ -59,6 +59,8 @@ class Screened:
     judgements: Mapping[str, tuple[Urgency, Certainty]] = field(default_factory=dict)
     # When the snapshot behind the screening was fetched
     forecast_issued_at: dt.datetime | None = None
+    # Hazards whose data failed a quality check: nothing is read as calm for them
+    insufficient: frozenset[str] = frozenset()
 
 
 def evidence_for(signal: Signal, screened: Screened) -> list[dict[str, Any]]:
@@ -166,6 +168,15 @@ async def plan_lifecycle(
             existing = active_by_key.get((screened.district_id, hazard))
             pending = pending_by_key.get((screened.district_id, hazard))
             signal = signals.get(hazard)
+            if hazard in screened.insufficient and not _outweighs(
+                signal, existing, pending
+            ):
+                # Partial data never cancels or weakens an alert; only time ends it
+                signal = None
+                existing = existing if existing and existing.expires < today else None
+                pending = pending if pending and pending.expires < today else None
+                if existing is None and pending is None:
+                    continue
             decision = decide_with_draft(
                 _window(existing), _window(pending), signal, today
             )
@@ -185,6 +196,16 @@ async def plan_lifecycle(
                 )
             )
     return plan
+
+
+def _outweighs(signal: Signal | None, *alerts: Alert | None) -> bool:
+    """Whether the signal is stronger than every alert and ends no sooner."""
+    return signal is not None and all(
+        LEVELS.index(signal.level) > LEVELS.index(cast("Level", alert.severity))
+        and signal.expires >= alert.expires
+        for alert in alerts
+        if alert is not None
+    )
 
 
 def _window(alert: Alert | None) -> ActiveAlert | None:

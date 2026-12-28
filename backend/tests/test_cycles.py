@@ -79,7 +79,7 @@ class TestTriggerRun:
         assert run["signal_count"] == 1
         assert run["error"] is None
         assert run["finished_at"] is not None
-        assert upstream.requests[0].url.params["forecast_days"] == "7"
+        assert upstream.requests[0].url.params["forecast_days"] == "3"
         assert upstream.air_quality is not None
         assert upstream.air_quality.requests[0].url.params["forecast_days"] == "5"
 
